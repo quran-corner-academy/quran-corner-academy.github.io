@@ -8,7 +8,14 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=12">
+<link rel="stylesheet" href="/app.css?v=14">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ركن القرآن">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 </head>
 <body>
 
@@ -43,6 +50,7 @@
         </div>
       </div>
       <div style="display:flex;gap:8px">
+        <button class="icon-btn bell-btn" id="bellBtn" title="إشعارات المعلمات">🔔<span id="nBadge" class="n-badge hidden">0</span></button>
         <button class="icon-btn" id="refreshBtn" title="تحديث">⟳</button>
         <button class="icon-btn" id="logoutBtn" title="خروج">⏏</button>
       </div>
@@ -52,6 +60,14 @@
       <button id="rateBtn">تحديث الآن</button>
     </div>
   </header>
+
+  <div id="bellPanel" class="bell-panel hidden">
+    <div class="bell-head">
+      <b>إشعارات المعلمات</b>
+      <button id="bellRead" class="mini-link">تعليم الكل كمقروء</button>
+    </div>
+    <div id="bellList" class="bell-list"></div>
+  </div>
 
   <main id="view"></main>
 
@@ -70,7 +86,7 @@
 <div id="toastRoot"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="/config.js?v=12"></script>
-<script src="/admin.js?v=12"></script>
+<script src="/config.js?v=14"></script>
+<script src="/admin.js?v=14"></script>
 </body>
 </html>
