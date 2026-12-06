@@ -377,6 +377,21 @@
     "الملف بينزل في مجلد التنزيلات": "The file goes to your Downloads folder",
     "لسه مفيش حلقات متسجلة الشهر ده": "No lessons logged this month yet",
     "لوحة المعلمات على رابط منفصل": "The teacher portal is on a separate link",
+    "🔗 الجروب": "🔗 Group",
+    "الجروب": "Group",
+    "الإدارة": "Admin",
+    "الشهر الحالي": "current month",
+    "مفتوحة": "Open",
+    "دورة مقفولة": "Closed cycle",
+    "مفيش حلقات لسه": "No lessons yet",
+    "تسجيل دفع ✅": "Record payment ✅",
+    "تذكير واتساب 📲": "WhatsApp reminder 📲",
+    "تغيير الرقم": "Change PIN",
+    "من": "from",
+    "تصفية حساب المعلمة": "Settle the teacher's account",
+    "كشف الراتب": "Payslip",
+    "الهدف": "Target",
+    "أيام": "days",
     "حلقات متسجلة": "lessons logged",
     "مفيش حلقات": "No lessons",
 
@@ -475,6 +490,10 @@
     [/^(.+?) متوقفة$/, '$1 paused'],
     [/^(.+?) ميعاد متكرر كل أسبوع$/, '$1 weekly recurring slots'],
     [/^(.+?) من (.+?) طالبة$/, '$1 of $2 students'],
+    [/^اتصفّر (.+?)×$/, 'Reset $1×'],
+    [/^اتصفّرت (.+?) بواسطة (.+?)$/, 'Reset $1 by $2'],
+    [/^آخر تصفير: (.+?) — (.+?)$/, 'Last reset: $1 — $2'],
+    [/^تصفية حساب المعلمة$/, "Settle the teacher's account"],
     [/^كيلوبايت\) بينزل في مجلد التنزيلات Downloads على الموبايل$/, 'KB) saved to the Downloads folder on your phone']
   ];
 
@@ -513,13 +532,26 @@
     }).join('');
   }
 
+  /* single dictionary words inside an otherwise untranslated sentence */
+  function tokenFix(s) {
+    return s.split(/(\s+)/).map(function (w) {
+      var core = w.replace(/[.,:;!?\u060c]+$/, ''), tail = w.slice(core.length);
+      if (core && AR.test(core) && own(core)) return EN[core] + tail;
+      return w;
+    }).join('');
+  }
+
   function translate(text) {
     var clean = text.replace(STRIP, '').replace(/\s+/g, ' ').trim();
     if (!clean) return null;
+    var trail = '';
+    var mEnd = clean.match(/[.:\u060c]+$/);
+    if (mEnd) { trail = mEnd[0]; clean = clean.slice(0, -trail.length).trim(); }
     var out = tr1(clean);
-    if (out !== clean && AR.test(out)) out = segFix(out);
+    if (AR.test(out)) out = tokenFix(out);
+    if (AR.test(out)) out = segFix(out);
     if (out === clean) return null;
-    return out;
+    return out + trail;
   }
 
   var SKIP = { SCRIPT: 1, STYLE: 1, TEXTAREA: 1, NOSCRIPT: 1, CODE: 1, PRE: 1 };
