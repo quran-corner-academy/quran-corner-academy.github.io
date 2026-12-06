@@ -3,8 +3,20 @@ const sb = supabase.createClient(QC.url, QC.key);
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-let NAME = sessionStorage.getItem('qc_t_name') || '';
-let PIN = sessionStorage.getItem('qc_t_pin') || '';
+let NAME = localStorage.getItem('qc_t_name') || sessionStorage.getItem('qc_t_name') || '';
+let PIN = localStorage.getItem('qc_t_pin') || sessionStorage.getItem('qc_t_pin') || '';
+function saveLogin(n, p) {
+  try {
+    localStorage.setItem('qc_t_name', n); localStorage.setItem('qc_t_pin', p);
+    sessionStorage.removeItem('qc_t_name'); sessionStorage.removeItem('qc_t_pin');
+  } catch (e) {}
+}
+function clearLogin() {
+  try {
+    localStorage.removeItem('qc_t_name'); localStorage.removeItem('qc_t_pin');
+    sessionStorage.removeItem('qc_t_name'); sessionStorage.removeItem('qc_t_pin');
+  } catch (e) {}
+}
 let S = null;
 let modalOpen = false;
 let pending = false;
@@ -48,8 +60,7 @@ async function login() {
     if (r && r.ok) {
       PIN = pin;
       NAME = (r.teacher && r.teacher.name) || typed;
-      sessionStorage.setItem('qc_t_name', NAME);
-      sessionStorage.setItem('qc_t_pin', pin);
+      saveLogin(NAME, pin);
       S = r; start();
     } else {
       showErr('الاسم أو الرقم السري غلط');
@@ -323,7 +334,7 @@ function delSlotModal(slotId, studentId) {
 
 $('#loginBtn').onclick = login;
 $('#pin').addEventListener('keydown', e => { if (e.key === 'Enter') login(); });
-$('#logoutBtn').onclick = () => { sessionStorage.removeItem('qc_t_name'); sessionStorage.removeItem('qc_t_pin'); location.reload(); };
+$('#logoutBtn').onclick = () => { clearLogin(); location.reload(); };
 
 if (NAME && PIN) {
   rpc('teacher_state', {p_name: NAME, p_pin: PIN}).then(r => {
