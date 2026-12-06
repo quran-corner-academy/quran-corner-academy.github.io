@@ -551,7 +551,9 @@
   }
 
   function translate(text) {
-    var clean = text.replace(STRIP, '').replace(/\s+/g, ' ').trim();
+    var flat = text.replace(STRIP, '').replace(/\s+/g, ' ');
+    var lead = flat.match(/^\s*/)[0], tailSpace = flat.match(/\s*$/)[0];
+    var clean = flat.trim();
     if (!clean) return null;
     var trail = '';
     var mEnd = clean.match(/[.:\u060c]+$/);
@@ -560,8 +562,9 @@
     if (AR.test(out)) out = tokenFix(out);
     if (AR.test(out)) out = segFix(out);
     if (out === clean) return null;
-    if (trail && out.slice(-trail.length) === trail) return out;
-    return out + trail;
+    if (trail && out.slice(-trail.length) === trail) out = out;
+    else out = out + trail;
+    return lead + out + tailSpace;
   }
 
   var SKIP = { SCRIPT: 1, STYLE: 1, TEXTAREA: 1, NOSCRIPT: 1, CODE: 1, PRE: 1 };
