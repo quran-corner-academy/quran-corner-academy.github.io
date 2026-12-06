@@ -185,7 +185,7 @@ function sessRow(s) {
   return `<div class="card" style="padding:11px 13px;margin-bottom:8px">
     <div class="session-row" style="border:none;padding:0">
       <div><div class="who">${esc(s.student_name || '—')}</div>
-        <div class="when">${esc(s.teacher_name || '')} · ${s.minutes} دقيقة · ${esc(s.session_date || '')}</div></div>
+        <div class="when">${esc(s.teacher_name || '')} · ${s.minutes} دقيقة · ${esc(s.session_date || '')} · ${s.cycle_ended_at ? 'دورة سابقة' : 'الدورة الحالية'}</div></div>
       <div class="tag-row">
         <button class="btn sm grey" data-edit-session="${s.id}">تعديل</button>
         <button class="btn sm red" data-del-session="${s.id}">حذف</button>
@@ -222,6 +222,13 @@ function studentCard(s) {
       </div>
     </div>
     <div class="progress ${reached ? 'done' : ''}"><i style="width:${pct}%"></i></div>
+    <div class="cycle-line">
+      <span class="pill ${reached ? 'gold' : ''}">الدورة: ${iso(nf(done) + ' / ' + nf(target))}</span>
+      <span class="pill grey">الشهر: ${iso(nf(s.month_hours || 0) + ' ساعة')} · ${iso(s.month_sessions || 0)} حلقة</span>
+      ${Number(s.resets_count) ? `<span class="pill grey">اتصفّر ${iso(s.resets_count)}×</span>` : ''}
+      ${(s.slots && s.slots.length) ? `<span class="pill grey">من المواعيد: ${iso(nf(s.slots.length * 4))} ساعة/شهر</span>` : ''}
+    </div>
+    ${s.last_reset_at ? `<div class="hint" style="font-size:.7rem;color:var(--muted);margin-top:4px">آخر تصفير: ${new Date(s.last_reset_at).toLocaleString('ar-EG', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'})} — ${esc(s.last_reset_by || '—')}</div>` : ''}
     <div class="slot-line">🗓️ ${(s.slots && s.slots.length)
       ? s.slots.map(sl => `<span class="slot-chip">${dayName(sl.weekday)} ${iso(sl.time)}</span>`).join('')
       : '<span style="color:var(--muted)">مفيش مواعيد محددة</span>'}</div>
@@ -297,7 +304,9 @@ function viewLog() {
   return `
   <button class="btn block ghost" id="addSession" style="margin-bottom:12px">＋ تسجيل حلقة يدويًا</button>
   <div class="section-title">سجل الحلقات المنفذة (${S.sessions.length})</div>
-  ${S.sessions.map(sessRow).join('') || '<div class="empty">مفيش حلقات لسه</div>'}`;
+  ${S.sessions.map(sessRow).join('') || '<div class="empty">مفيش حلقات لسه</div>'}
+  <div class="section-title">دورات الطالبات (${(S.cycles || []).length})</div>
+  ${(S.cycles || []).slice(0, 40).map(cycleCard).join('') || '<div class="empty">مفيش دورات لسه</div>'}`;
 }
 
 function viewSettings() {
@@ -412,7 +421,8 @@ function studentModal(id) {
     <div class="field"><label>اسم الطالب</label><input id="mName" value="${s ? esc(s.name) : ''}"></div>
     <div class="field"><label>المعلمة</label><select id="mTeacher"><option value="">قيد التسكين</option>${teachers}</select></div>
     <div class="inline">
-      <div class="field"><label>عدد الساعات الشهرية</label><input id="mHours" type="number" step="0.5" value="${s ? s.monthly_hours : 4}"></div>
+      <div class="field"><label>عدد الساعات الشهرية</label><input id="mHours" type="number" step="0.5" value="${s ? s.monthly_hours : 4}">
+        ${s && s.slots && s.slots.length ? `<div class="hint">من المواعيد الأسبوعية: ${iso(nf(s.slots.length * 4))} ساعة/شهر (${iso(s.slots.length)} ميعاد أسبوعيًا × ٤ أسابيع × ساعة)</div>` : ''}</div>
       <div class="field"><label>قيمة الاشتراك</label><input id="mFee" type="number" step="0.01" value="${s ? s.fee : 0}"></div>
     </div>
     <div class="field"><label>العملة</label>
@@ -612,6 +622,22 @@ function delSlot(id) {
       closeModal(); toast('تم حذف الميعاد'); refresh();
     } catch (e) { toast('مش قادر أحذف', 'err'); }
   };
+}
+
+function cycleCard(c) {
+  const fmt = d => new Date(d).toLocaleString('ar-EG', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'});
+  return `<div class="card" style="padding:10px 13px;margin-bottom:8px">
+    <div class="student-top">
+      <div><div class="student-name">${esc(c.student_name || '—')}</div>
+        <div class="student-meta"><span class="pill ${c.ended_at ? 'grey' : 'gold'}">${c.ended_at ? 'دورة مقفولة' : 'الدورة الحالية'}</span>
+          <span class="pill grey">${esc(c.teacher_name || 'قيد التسكين')}</span></div></div>
+      <div style="text-align:left"><div class="amount">${iso(nf(c.hours))} ساعة</div>
+        <div class="hint" style="font-size:.7rem;color:var(--muted)">${iso(c.sessions)} حلقة</div></div>
+    </div>
+    <div class="hint" style="font-size:.72rem;color:var(--muted);margin-top:6px">
+      بدأت ${fmt(c.started_at)}${c.ended_at ? ' · اتصفّرت ' + fmt(c.ended_at) + ' بواسطة ' + esc(c.ended_by || '—') : ' · مفتوحة'}
+    </div>
+  </div>`;
 }
 
 function newMonth() {
