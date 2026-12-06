@@ -34,7 +34,7 @@ const curSign = c => c === 'USD' ? '$' : c === 'GBP' ? '£' : 'ج.م';
 /* كل تواريخ "النهاردة" والحدود الشهرية بتتحسب بتوقيت القاهرة، مش بتوقيت السيرفر ولا توقيت الجهاز */
 const cairoDate = (d = new Date()) => new Intl.DateTimeFormat('en-CA', {timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit'}).format(d);
 const cairoWeekday = (d = new Date()) => new Date(cairoDate(d) + 'T12:00:00').getDay();
-const fmtDT = d => d ? new Date(d).toLocaleString('ar-EG', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) : '—';
+const fmtDT = d => d ? new Date(d).toLocaleString((window.QC_LOC||'ar-EG'), {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) : '—';
 
 function toEGP(fee, cur) {
   const usd = Number(S.settings.usd_egp), gbp = Number(S.settings.gbp_egp);
@@ -489,8 +489,8 @@ function studentCard(s) {
       ${Number(s.resets_count) ? `<span class="pill grey">اتصفّر ${iso(s.resets_count)}×</span>` : ''}
       ${(s.slots && s.slots.length) ? `<span class="pill grey">من المواعيد: ${iso(nf(s.slots.length * 4))} ساعة/شهر</span>` : ''}
     </div>
-    ${(s.target_changed_by_teacher && s.target_changes && s.target_changes[0]) ? `<div class="hint" style="font-size:.72rem;color:#8a6d1f;font-weight:700;margin-top:4px">✏️ الهدف عدّلته المعلمة: ${iso(nf(s.target_changes[0].old) + ' → ' + nf(s.target_changes[0].new))} ساعة — ${esc(s.target_changes[0].by || '—')} · ${iso(new Date(s.target_changes[0].at).toLocaleString('ar-EG', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}))}</div>` : ''}
-    ${s.last_reset_at ? `<div class="hint" style="font-size:.7rem;color:var(--muted);margin-top:4px">آخر تصفير: ${iso(new Date(s.last_reset_at).toLocaleString('ar-EG', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}))} — ${esc(s.last_reset_by || '—')}</div>` : ''}
+    ${(s.target_changed_by_teacher && s.target_changes && s.target_changes[0]) ? `<div class="hint" style="font-size:.72rem;color:#8a6d1f;font-weight:700;margin-top:4px">✏️ الهدف عدّلته المعلمة: ${iso(nf(s.target_changes[0].old) + ' → ' + nf(s.target_changes[0].new))} ساعة — ${esc(s.target_changes[0].by || '—')} · ${iso(new Date(s.target_changes[0].at).toLocaleString((window.QC_LOC||'ar-EG'), {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}))}</div>` : ''}
+    ${s.last_reset_at ? `<div class="hint" style="font-size:.7rem;color:var(--muted);margin-top:4px">آخر تصفير: ${iso(new Date(s.last_reset_at).toLocaleString((window.QC_LOC||'ar-EG'), {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}))} — ${esc(s.last_reset_by || '—')}</div>` : ''}
     <div class="slot-line">🗓️ ${(s.slots && s.slots.length)
       ? s.slots.map(sl => `<span class="slot-chip">${dayName(sl.weekday)} ${iso(sl.time)}</span>`).join('')
       : '<span style="color:var(--muted)">مفيش مواعيد محددة</span>'}</div>
@@ -516,7 +516,7 @@ function viewTeachers() {
         <div><div class="student-name">${esc(tc.name)}</div>
           <div class="student-meta"><span class="pill">${iso(tc.students)} طالبة</span>
           ${tc.settled
-            ? `<span class="pill gold">✅ اتصفّى ${new Date(tc.settled_at).toLocaleDateString('ar-EG', {day: '2-digit', month: '2-digit'})}</span>`
+            ? `<span class="pill gold">✅ اتصفّى ${new Date(tc.settled_at).toLocaleDateString((window.QC_LOC||'ar-EG'), {day: '2-digit', month: '2-digit'})}</span>`
             : '<span class="pill grey">لسه ما اتصفّاش</span>'}</div></div>
         <div style="text-align:left"><div class="amount">${egp(earned)}</div>
           <div style="font-size:.7rem;color:var(--muted)">من ${egp(expectedPay)}</div></div>
@@ -529,7 +529,7 @@ function viewTeachers() {
             ? `<button class="btn sm grey" data-unsettle="${tc.id}">تراجع عن التصفية</button>`
             : `<button class="btn sm gold" data-settle="${tc.id}">تصفية حساب المعلمة</button>`}
         </span></div>
-      ${tc.settled ? `<div class="hint" style="font-size:.72rem;color:var(--muted);margin-top:4px">اتصفّى ${egp(tc.settled_amount)} مقابل ${iso(nf(tc.settled_hours))} ساعة · ${new Date(tc.settled_at).toLocaleString('ar-EG', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'})}</div>` : ''}
+      ${tc.settled ? `<div class="hint" style="font-size:.72rem;color:var(--muted);margin-top:4px">اتصفّى ${egp(tc.settled_amount)} مقابل ${iso(nf(tc.settled_hours))} ساعة · ${new Date(tc.settled_at).toLocaleString((window.QC_LOC||'ar-EG'), {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'})}</div>` : ''}
     </div>`;
   }).join('');
 }
@@ -551,7 +551,7 @@ function viewPay() {
         <div style="font-size:.7rem;color:var(--muted)">${egp(toEGP(Number(s.fee), s.currency))}</div></div>
     </div>
     <div class="rowline">
-      <span>${s.paid_at ? 'دفعت ' + new Date(s.paid_at).toLocaleDateString('ar-EG') : ''}</span>
+      <span>${s.paid_at ? 'دفعت ' + new Date(s.paid_at).toLocaleDateString((window.QC_LOC||'ar-EG')) : ''}</span>
       <span class="tag-row">
         ${isPaid
           ? `<button class="btn sm grey" data-unpay="${s.id}">تراجع</button>`
@@ -590,7 +590,7 @@ function viewSettings() {
       <div class="field"><label>الدولار → جنيه</label><input id="setUsd" type="number" step="0.01" value="${st.usd_egp}"></div>
       <div class="field"><label>الإسترليني → جنيه</label><input id="setGbp" type="number" step="0.01" value="${st.gbp_egp}"></div>
     </div>
-    <p class="note">آخر تحديث: ${new Date(st.rates_updated_at).toLocaleString('ar-EG')} — الأرقام دي بتتحدث أوتوماتيك من سعر السوق، وأي تعديل يدوي هنا بيلغي الأوتوماتيك.</p>
+    <p class="note">آخر تحديث: ${new Date(st.rates_updated_at).toLocaleString((window.QC_LOC||'ar-EG'))} — الأرقام دي بتتحدث أوتوماتيك من سعر السوق، وأي تعديل يدوي هنا بيلغي الأوتوماتيك.</p>
     <button class="btn block sm" id="saveRates" style="margin-top:8px">حفظ أسعار الصرف</button>
   </div>
 
@@ -898,7 +898,7 @@ function teacherPinModal(id) {
 
 function delSession(id) {
   const x = S.sessions.find(s => s.id === id) || {};
-  const when = x.session_date ? new Date(x.session_date).toLocaleDateString('ar-EG', {day: '2-digit', month: '2-digit'}) : '—';
+  const when = x.session_date ? new Date(x.session_date).toLocaleDateString((window.QC_LOC||'ar-EG'), {day: '2-digit', month: '2-digit'}) : '—';
   openModal(`<h3>حذف حلقة<button class="close" onclick="closeModal()">×</button></h3>
     <p>هتحذف حلقة <b>${esc(x.student_name || '—')}</b> — ${iso(x.minutes || '—')} دقيقة — ${iso(when)}؟</p>
     <p class="note">هتتشال من السجل ومن حساب الشهر ومن مستحقات المعلمة. الحذف بيتسجل في «آخر الحذف» في الإعدادات وينفع يترجع.</p>
@@ -1011,7 +1011,7 @@ function undoDelete(id) {
 }
 
 function cycleCard(c) {
-  const fmt = d => new Date(d).toLocaleString('ar-EG', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'});
+  const fmt = d => new Date(d).toLocaleString((window.QC_LOC||'ar-EG'), {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'});
   return `<div class="card" style="padding:10px 13px;margin-bottom:8px">
     <div class="student-top">
       <div><div class="student-name">${esc(c.student_name || '—')}</div>
