@@ -74,6 +74,7 @@ function showErr(m) { $('#lockErr').textContent = m; $('#lockErr').classList.rem
 async function start() {
   $('#lock').classList.add('hidden');
   $('#app').classList.remove('hidden');
+  { const h = document.getElementById('inAppHint'); if (h) h.remove(); }
   render();
   subscribe();
 }
@@ -354,3 +355,23 @@ if (NAME && PIN) {
     showErr('مش قادر أوصل للسيرفر — جرّبي تاني بعد شوية');
   })();
 }
+
+/* لو فاتح من متصفح واتساب الداخلي: الحفظ بيتمسح كل مرة — ننبهه يفتح في كروم */
+(function inAppHint(){
+  try {
+    var ua = navigator.userAgent || '';
+    if (!/WhatsApp|FBAN|FBAV|Instagram|FB_IAB|Line\//i.test(ua)) return;
+    var d = document.createElement('div');
+    d.id = 'inAppHint';
+    d.style.cssText = 'margin:10px 12px;padding:10px 12px;border-radius:10px;background:#fff7e6;border:1px solid #f0c36d;color:#6b4b00;font-size:13px;line-height:1.7;font-family:inherit;direction:rtl;text-align:right';
+    d.innerHTML = 'لو الصفحة دي مفتوحة جوّه واتساب، الحفظ بيروح كل مرة. افتح الرابط في <b>كروم</b> من ⋮ ← «فتح في المتصفح»، وبعدها «إضافة إلى الشاشة الرئيسية» — هتدخل من غير باسورد تاني.'
+      + '<div style="margin-top:8px"><button id="copyLinkBtn" style="padding:6px 12px;border-radius:8px;border:1px solid #f0c36d;background:#fff;color:#6b4b00;font:inherit;font-size:13px">انسخ الرابط</button></div>';
+    document.body.prepend(d);
+    var b = document.getElementById('copyLinkBtn');
+    if (b) b.onclick = function(){
+      var u = location.href.split('?')[0];
+      try { navigator.clipboard.writeText(u); b.textContent = 'اتنسخ ✓'; }
+      catch(e) { b.textContent = u; }
+    };
+  } catch (e) {}
+})();
