@@ -1,0 +1,563 @@
+/* ===== أكاديمية ركن القرآن — لوحة الإدارة ===== */
+const sb = supabase.createClient(QC.url, QC.key);
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+let PIN = sessionStorage.getItem('qc_admin_pin') || '';
+let S = null;
+let TAB = 'home';
+let modalOpen = false;
+let pending = false;
+let channel = null;
+
+/* ---------- helpers ---------- */
+const nf = n => new Intl.NumberFormat('en-US', {maximumFractionDigits: 2}).format(Number(n) || 0);
+const money = (n, cur) => cur === 'USD' ? nf(n) + ' $' : cur === 'GBP' ? nf(n) + ' £' : nf(n) + ' ج.م';
+const egp = n => nf(Math.round(Number(n) || 0)) + ' ج.م';
+const round2 = n => Math.round(Number(n) * 100) / 100;
+const curSign = c => c === 'USD' ? '$' : c === 'GBP' ? '£' : 'ج.م';
+
+function toEGP(fee, cur) {
+  const usd = Number(S.settings.usd_egp), gbp = Number(S.settings.gbp_egp);
+  return cur === 'USD' ? fee * usd : cur === 'GBP' ? fee * gbp : fee;
+}
+function toast(msg, kind = '') {
+  const d = document.createElement('div');
+  d.className = 'toast ' + kind; d.textContent = msg;
+  $('#toastRoot').appendChild(d);
+  setTimeout(() => d.remove(), 2600);
+}
+async function rpc(fn, args) {
+  const {data, error} = await sb.rpc(fn, args);
+  if (error) throw error;
+  return data;
+}
+function openModal(html) {
+  modalOpen = true;
+  $('#modalRoot').innerHTML = `<div class="modal-bg" id="mbg"><div class="modal">${html}</div></div>`;
+  $('#mbg').addEventListener('click', e => { if (e.target.id === 'mbg') closeModal(); });
+}
+function closeModal() {
+  modalOpen = false;
+  $('#modalRoot').innerHTML = '';
+  if (pending) { pending = false; refresh(); }
+}
+
+/* ---------- auth ---------- */
+async function login() {
+  const pin = $('#pin').value.trim();
+  if (!pin) return;
+  $('#lockErr').classList.add('hidden');
+  try {
+    const r = await rpc('admin_verify', {p_pin: pin});
+    if (r && r.ok) {
+      PIN = pin; sessionStorage.setItem('qc_admin_pin', pin);
+      await start();
+    } else {
+      $('#lockErr').textContent = 'الرقم السري غلط. جرّب تاني.';
+      $('#lockErr').classList.remove('hidden');
+    }
+  } catch (e) {
+    $('#lockErr').textContent = (String(e.message || e).includes('too_many')
+      ? 'محاولات كتير غلط. استنى ربع ساعة.'
+      : 'مش قادر أوصل للسيرفر. اتأكد من النت.');
+    $('#lockErr').classList.remove('hidden');
+  }
+}
+function logout() {
+  sessionStorage.removeItem('qc_admin_pin');
+  location.reload();
+}
+
+/* ---------- boot ---------- */
+async function start() {
+  $('#lock').classList.add('hidden');
+  $('#app').classList.remove('hidden');
+  try {
+    S = await rpc('admin_state', {p_pin: PIN});
+  } catch (e) {
+    sessionStorage.removeItem('qc_admin_pin');
+    location.reload(); return;
+  }
+  render();
+  subscribe();
+  autoRate();
+}
+function subscribe() {
+  if (channel) return;
+  channel = sb.channel('admin-signals')
+    .on('postgres_changes', {event: 'INSERT', schema: 'public', table: 'signals'}, () => refresh())
+    .subscribe();
+}
+async function refresh() {
+  if (modalOpen) { pending = true; return; }
+  try {
+    S = await rpc('admin_state', {p_pin: PIN});
+    render();
+  } catch (e) { /* ignore transient */ }
+}
+
+/* ---------- rates ---------- */
+async function autoRate(silent = true) {
+  try {
+    const r = await fetch('https://open.er-api.com/v6/latest/USD', {cache: 'no-store'});
+    const j = await r.json();
+    if (!j || !j.rates || !j.rates.EGP || !j.rates.GBP) throw new Error('bad');
+    const usd = round2(j.rates.EGP);
+    const gbp = round2(j.rates.EGP / j.rates.GBP);
+    if (Math.abs(usd - Number(S.settings.usd_egp)) > 0.005 || Math.abs(gbp - Number(S.settings.gbp_egp)) > 0.005) {
+      await rpc('admin_save_settings', {p_pin: PIN, p: {usd_egp: usd, gbp_egp: gbp}});
+      S = await rpc('admin_state', {p_pin: PIN});
+      render();
+      if (!silent) toast('تم تحديث أسعار الصرف');
+    } else if (!silent) {
+      toast('أسعار الصرف محدّثة بالفعل');
+    }
+  } catch (e) {
+    if (!silent) toast('مش قادر أجيب السعر دلوقتي — استخدم الإدخال اليدوي', 'err');
+  }
+}
+
+/* ---------- derived ---------- */
+function activeStudents() { return S.students.filter(s => s.status === 'مستمر'); }
+function renewAlerts() {
+  return activeStudents().filter(s => Number(s.completed_hours) >= Number(s.monthly_hours) && Number(s.monthly_hours) > 0);
+}
+function teacherById(id) { return S.teachers.find(t => t.id === id); }
+
+/* ---------- render ---------- */
+function render() {
+  $('#hMonth').textContent = 'الشهر: ' + S.settings.month_label + ' · ' + activeStudents().length + ' طالبة نشطة';
+  $('#rUsd').textContent = nf(S.settings.usd_egp);
+  $('#rGbp').textContent = nf(S.settings.gbp_egp);
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === TAB));
+  const v = $('#view');
+  v.innerHTML = TAB === 'home' ? viewHome()
+    : TAB === 'students' ? viewStudents()
+    : TAB === 'teachers' ? viewTeachers()
+    : TAB === 'pay' ? viewPay()
+    : TAB === 'log' ? viewLog()
+    : viewSettings();
+  bindView();
+}
+
+function viewHome() {
+  const t = S.totals;
+  const active = activeStudents();
+  const sched = active.reduce((a, s) => a + Number(s.monthly_hours), 0);
+  const alerts = renewAlerts();
+  const budget = Number(t.teacher_pay) * (1 + Number(S.settings.buffer_pct) / 100);
+  return `
+  ${alerts.length ? `<div class="banner">🔔 <b>تنبيه تجديد اشتراك</b> — ${alerts.length} طالبة وصلت هدف الشهر: ${alerts.map(a => esc(a.name)).join('، ')}</div>` : ''}
+  <div class="grid2">
+    <div class="stat green"><span class="label">💵 المُحصّل فعليًا</span><span class="value">${egp(t.collected_egp)}</span><span class="hint">من ${active.filter(s => s.paid).length} طالبة دفعت</span></div>
+    <div class="stat"><span class="label">📈 المتوقع الشهري</span><span class="value">${egp(t.expected_egp)}</span><span class="hint">إجمالي الاشتراكات</span></div>
+    <div class="stat red"><span class="label">⏳ المتبقي عند الطالبات</span><span class="value">${egp(t.remaining_egp)}</span><span class="hint">${active.filter(s => !s.paid).length} طالبة لم تدفع</span></div>
+    <div class="stat"><span class="label">⏱️ الساعات</span><span class="value">${nf(t.completed_hours)} / ${nf(sched)}</span><span class="hint">مكتملة / مجدولة</span></div>
+    <div class="stat gold"><span class="label">👩‍🏫 ميزانية المعلمات</span><span class="value">${egp(budget)}</span><span class="hint">${egp(t.teacher_pay)} + ${nf(S.settings.buffer_pct)}% احتياطي</span></div>
+    <div class="stat"><span class="label">🤝 حصة الشريك (أحمد محمود)</span><span class="value">${egp(t.hr_share)}</span><span class="hint">${nf(S.settings.hr_pct)}% من الربح الإجمالي</span></div>
+    <div class="stat green"><span class="label">🏦 صافي ربح المالك</span><span class="value">${egp(t.net_profit)}</span><span class="hint">الربح الإجمالي ${egp(t.gross_profit)}</span></div>
+    <div class="stat"><span class="label">👩‍🎓 الطالبات</span><span class="value">${active.length}</span><span class="hint">${S.students.filter(s => s.status !== 'مستمر').length} متوقفة</span></div>
+  </div>
+  <div class="section-title">أحدث الحلقات</div>
+  ${S.sessions.slice(0, 5).map(sessRow).join('') || '<div class="empty">لسه مفيش حلقات متسجلة الشهر ده</div>'}
+  `;
+}
+
+function sessRow(s) {
+  return `<div class="card" style="padding:11px 13px;margin-bottom:8px">
+    <div class="session-row" style="border:none;padding:0">
+      <div><div class="who">${esc(s.student_name || '—')}</div>
+        <div class="when">${esc(s.teacher_name || '')} · ${s.minutes} دقيقة · ${esc(s.session_date || '')}</div></div>
+      <div class="tag-row">
+        <button class="btn sm grey" data-edit-session="${s.id}">تعديل</button>
+        <button class="btn sm red" data-del-session="${s.id}">حذف</button>
+      </div>
+    </div></div>`;
+}
+
+function viewStudents() {
+  const list = S.students;
+  return `
+  <button class="btn block lg" id="addStudent" style="margin-bottom:14px">＋ إضافة طالب</button>
+  <input id="stuSearch" class="field" placeholder="ابحث باسم الطالبة…" style="width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);margin-bottom:12px">
+  <div id="stuList">${list.map(studentCard).join('') || '<div class="empty">مفيش طالبات</div>'}</div>`;
+}
+
+function studentCard(s) {
+  const done = Number(s.completed_hours), target = Number(s.monthly_hours);
+  const pct = target ? Math.min(100, Math.round(done / target * 100)) : 0;
+  const reached = target > 0 && done >= target;
+  return `<div class="student-card" data-name="${esc(s.name)}">
+    <div class="student-top">
+      <div>
+        <div class="student-name">${esc(s.name)}</div>
+        <div class="student-meta">
+          <span class="pill">${esc(s.teacher_name || 'قيد التسكين')}</span>
+          <span class="pill grey">${s.country === 'US' ? '🇺🇸 أمريكا' : '🇬🇧 بريطانيا'}</span>
+          ${s.status !== 'مستمر' ? '<span class="pill red">متوقف</span>' : ''}
+          ${reached ? '<span class="pill gold">🔔 تجديد</span>' : ''}
+        </div>
+      </div>
+      <div style="text-align:left">
+        <div class="amount">${money(s.fee, s.currency)}</div>
+        <div class="hint" style="font-size:.7rem;color:var(--muted)">${egp(toEGP(Number(s.fee), s.currency))}</div>
+      </div>
+    </div>
+    <div class="progress ${reached ? 'done' : ''}"><i style="width:${pct}%"></i></div>
+    <div class="rowline">
+      <span>${nf(done)} / ${nf(target)} ساعة · ${s.completed_sessions} حلقة</span>
+      <span class="tag-row">
+        <button class="btn sm ghost" data-edit="${s.id}">تعديل</button>
+        <button class="btn sm grey" data-del="${s.id}">حذف</button>
+      </span>
+    </div>
+  </div>`;
+}
+
+function viewTeachers() {
+  const t = S.totals;
+  return S.teachers.map(tc => {
+    const earned = Number(tc.completed_hours) * Number(S.settings.teacher_rate);
+    const expected = Number(tc.expected_hours) * Number(S.settings.teacher_rate);
+    const pct = Number(tc.expected_hours) ? Math.min(100, Math.round(tc.completed_hours / tc.expected_hours * 100)) : 0;
+    return `<div class="card">
+      <div class="student-top">
+        <div><div class="student-name">${esc(tc.name)}</div>
+          <div class="student-meta"><span class="pill">${tc.students} طالبة</span></div></div>
+        <div style="text-align:left"><div class="amount">${egp(earned)}</div>
+          <div style="font-size:.7rem;color:var(--muted)">من ${egp(expected)}</div></div>
+      </div>
+      <div class="progress"><i style="width:${pct}%"></i></div>
+      <div class="rowline"><span>${nf(tc.completed_hours)} / ${nf(tc.expected_hours)} ساعة</span>
+        <button class="btn sm ghost" data-slip="${tc.id}">نسخ كشف الراتب 📲</button></div>
+    </div>`;
+  }).join('');
+}
+
+function viewPay() {
+  const active = activeStudents();
+  const usd = active.filter(s => s.currency === 'USD' && s.paid);
+  const gbp = active.filter(s => s.currency === 'GBP' && s.paid);
+  const paid = active.filter(s => s.paid);
+  const unpaid = active.filter(s => !s.paid);
+  const collectedEGP = paid.reduce((a, s) => a + toEGP(Number(s.fee), s.currency), 0);
+  const remainingEGP = unpaid.reduce((a, s) => a + toEGP(Number(s.fee), s.currency), 0);
+  const row = (s, isPaid) => `<div class="card" style="padding:11px 13px;margin-bottom:8px">
+    <div class="student-top">
+      <div><div class="student-name">${esc(s.name)}</div>
+        <div class="student-meta"><span class="pill grey">${esc(s.teacher_name || 'قيد التسكين')}</span>
+        <span class="pill ${isPaid ? '' : 'red'}">${isPaid ? 'دفعت' : 'لم تدفع'}</span></div></div>
+      <div style="text-align:left"><div class="amount">${money(s.fee, s.currency)}</div>
+        <div style="font-size:.7rem;color:var(--muted)">${egp(toEGP(Number(s.fee), s.currency))}</div></div>
+    </div>
+    <div class="rowline">
+      <span>${s.paid_at ? 'دفعت ' + new Date(s.paid_at).toLocaleDateString('ar-EG') : ''}</span>
+      <span class="tag-row">
+        ${isPaid
+          ? `<button class="btn sm grey" data-unpay="${s.id}">تراجع</button>`
+          : `<button class="btn sm gold" data-pay="${s.id}">تسجيل دفع ✅</button>
+             <button class="btn sm ghost" data-remind="${s.id}">تذكير واتساب 📲</button>`}
+      </span>
+    </div></div>`;
+  return `
+  <div class="grid2">
+    <div class="stat green"><span class="label">💵 المُحصّل بالدولار</span><span class="value">${usd.length} × $</span><span class="hint">${nf(usd.reduce((a, s) => a + Number(s.fee), 0))} دولار</span></div>
+    <div class="stat green"><span class="label">💷 المُحصّل بالإسترليني</span><span class="value">${gbp.length} × £</span><span class="hint">${nf(gbp.reduce((a, s) => a + Number(s.fee), 0))} إسترليني</span></div>
+    <div class="stat gold"><span class="label">🏦 إجمالي الفلوس في جيبك الآن</span><span class="value">${egp(collectedEGP)}</span><span class="hint">بسعر اليوم</span></div>
+    <div class="stat red"><span class="label">⏳ المتبقي عند الطلاب</span><span class="value">${egp(remainingEGP)}</span><span class="hint">${unpaid.length} طالبة</span></div>
+  </div>
+  <div class="section-title">لم تدفع (${unpaid.length})</div>
+  ${unpaid.map(s => row(s, false)).join('') || '<div class="empty">كل الطالبات دفعت 🎉</div>'}
+  <div class="section-title">دفعت (${paid.length})</div>
+  ${paid.map(s => row(s, true)).join('') || '<div class="empty">لسه محدش دفع</div>'}`;
+}
+
+function viewLog() {
+  return `
+  <button class="btn block ghost" id="addSession" style="margin-bottom:12px">＋ تسجيل حلقة يدويًا</button>
+  <div class="section-title">سجل الحلقات المنفذة (${S.sessions.length})</div>
+  ${S.sessions.map(sessRow).join('') || '<div class="empty">مفيش حلقات لسه</div>'}`;
+}
+
+function viewSettings() {
+  const st = S.settings;
+  return `
+  <div class="card">
+    <div class="section-title" style="margin-top:0">💱 أسعار الصرف</div>
+    <div class="inline">
+      <div class="field"><label>الدولار → جنيه</label><input id="setUsd" type="number" step="0.01" value="${st.usd_egp}"></div>
+      <div class="field"><label>الإسترليني → جنيه</label><input id="setGbp" type="number" step="0.01" value="${st.gbp_egp}"></div>
+    </div>
+    <p class="note">آخر تحديث: ${new Date(st.rates_updated_at).toLocaleString('ar-EG')} — الأرقام دي بتتحدث أوتوماتيك من سعر السوق، وأي تعديل يدوي هنا بيلغي الأوتوماتيك.</p>
+    <button class="btn block sm" id="saveRates" style="margin-top:8px">حفظ أسعار الصرف</button>
+  </div>
+
+  <div class="card">
+    <div class="section-title" style="margin-top:0">💳 بيانات التحويل</div>
+    <div class="field"><label>Zelle</label><input id="setZelle" value="${esc(st.zelle || '')}" placeholder="الإيميل أو رقم الموبايل المسجل في Zelle"></div>
+    <div class="field"><label>Cash App</label><input id="setCash" value="${esc(st.cashapp || '')}" placeholder="$cashtag"></div>
+    <button class="btn block sm" id="savePay">حفظ بيانات التحويل</button>
+  </div>
+
+  <div class="card">
+    <div class="section-title" style="margin-top:0">🧮 الحسابات</div>
+    <div class="inline">
+      <div class="field"><label>سعر ساعة المعلمة (ج.م)</label><input id="setRate" type="number" value="${st.teacher_rate}"></div>
+      <div class="field"><label>احتياطي الميزانية %</label><input id="setBuf" type="number" value="${st.buffer_pct}"></div>
+    </div>
+    <div class="field"><label>حصة الشريك %</label><input id="setHr" type="number" value="${st.hr_pct}"></div>
+    <button class="btn block sm" id="saveCalc">حفظ الحسابات</button>
+  </div>
+
+  <div class="card">
+    <div class="section-title" style="margin-top:0">🔑 أرقام المعلمات السرية</div>
+    ${S.teachers.map(t => `<div class="rowline"><span>${esc(t.name)}</span>
+      <button class="btn sm ghost" data-tpin="${t.id}">تغيير الرقم</button></div>`).join('')}
+  </div>
+
+  <div class="card">
+    <div class="section-title" style="margin-top:0">🔐 رقمك السري (لوحة الإدارة)</div>
+    <div class="field"><label>رقم سري جديد</label><input id="newAdminPin" type="password" inputmode="numeric" placeholder="••••"></div>
+    <button class="btn block sm" id="saveAdminPin">تغيير الرقم السري</button>
+  </div>
+
+  <div class="card">
+    <div class="section-title" style="margin-top:0">📅 بدء شهر جديد</div>
+    <p class="note">بيتحفظ ملخص الشهر الحالي في الأرشيف، وكل الطالبات بيرجعوا «لم يدفع»، والعدادات بتبدأ من جديد.</p>
+    <button class="btn block red" id="newMonth" style="margin-top:10px">بدء شهر جديد</button>
+  </div>
+
+  <div class="section-title">الأرشيف</div>
+  ${S.archives.map(a => `<div class="arch-card">
+      <div class="student-top"><b>${esc(a.month_label)}</b><span class="amount">${egp(a.payload.collected_egp)}</span></div>
+      <div class="student-meta">متوقع ${egp(a.payload.expected_egp)} · ${nf(a.payload.completed_hours)} ساعة · ${a.payload.sessions} حلقة</div>
+      <div class="student-meta">رواتب ${egp(a.payload.teacher_pay)} · شريك ${egp(a.payload.hr_share)} · صافي ${egp(a.payload.net_profit)}</div>
+    </div>`).join('') || '<div class="empty">مفيش شهور مؤرشفة</div>'}`;
+}
+
+/* ---------- bind ---------- */
+function bindView() {
+  document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { TAB = b.dataset.tab; render(); });
+
+  const add = $('#addStudent'); if (add) add.onclick = () => studentModal();
+  const search = $('#stuSearch');
+  if (search) search.oninput = () => {
+    const q = search.value.trim();
+    document.querySelectorAll('#stuList .student-card').forEach(c => {
+      c.style.display = (!q || c.dataset.name.includes(q)) ? '' : 'none';
+    });
+  };
+  document.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => studentModal(b.dataset.edit));
+  document.querySelectorAll('[data-del]').forEach(b => b.onclick = () => delStudent(b.dataset.del));
+  document.querySelectorAll('[data-pay]').forEach(b => b.onclick = () => setPaid(b.dataset.pay, true));
+  document.querySelectorAll('[data-unpay]').forEach(b => b.onclick = () => setPaid(b.dataset.unpay, false));
+  document.querySelectorAll('[data-remind]').forEach(b => b.onclick = () => remind(b.dataset.remind));
+  document.querySelectorAll('[data-slip]').forEach(b => b.onclick = () => slip(b.dataset.slip));
+  document.querySelectorAll('[data-tpin]').forEach(b => b.onclick = () => teacherPinModal(b.dataset.tpin));
+  document.querySelectorAll('[data-del-session]').forEach(b => b.onclick = () => delSession(b.dataset.delSession));
+  document.querySelectorAll('[data-edit-session]').forEach(b => b.onclick = () => editSession(b.dataset.editSession));
+  const addS = $('#addSession'); if (addS) addS.onclick = () => addSessionModal();
+
+  const sr = $('#saveRates'); if (sr) sr.onclick = async () => {
+    await rpc('admin_save_settings', {p_pin: PIN, p: {usd_egp: Number($('#setUsd').value), gbp_egp: Number($('#setGbp').value)}});
+    toast('تم حفظ أسعار الصرف'); refresh();
+  };
+  const sp = $('#savePay'); if (sp) sp.onclick = async () => {
+    await rpc('admin_save_settings', {p_pin: PIN, p: {zelle: $('#setZelle').value.trim(), cashapp: $('#setCash').value.trim()}});
+    toast('تم الحفظ'); refresh();
+  };
+  const sc = $('#saveCalc'); if (sc) sc.onclick = async () => {
+    await rpc('admin_save_settings', {p_pin: PIN, p: {teacher_rate: Number($('#setRate').value), buffer_pct: Number($('#setBuf').value), hr_pct: Number($('#setHr').value)}});
+    toast('تم الحفظ'); refresh();
+  };
+  const sap = $('#saveAdminPin'); if (sap) sap.onclick = async () => {
+    const v = $('#newAdminPin').value.trim();
+    if (v.length < 4) return toast('الرقم لازم 4 أرقام على الأقل', 'err');
+    await rpc('admin_save_settings', {p_pin: PIN, p: {new_admin_pin: v}});
+    PIN = v; sessionStorage.setItem('qc_admin_pin', v);
+    toast('تم تغيير الرقم السري');
+  };
+  const nm = $('#newMonth'); if (nm) nm.onclick = () => newMonth();
+}
+
+/* ---------- actions ---------- */
+function studentModal(id) {
+  const s = id ? S.students.find(x => x.id === id) : null;
+  const teachers = S.teachers.map(t => `<option value="${t.id}" ${s && s.teacher_id === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
+  openModal(`
+    <h3>${s ? 'تعديل بيانات الطالبة' : 'إضافة طالب'}<button class="close" onclick="closeModal()">×</button></h3>
+    <div class="field"><label>اسم الطالب</label><input id="mName" value="${s ? esc(s.name) : ''}"></div>
+    <div class="field"><label>المعلمة</label><select id="mTeacher"><option value="">قيد التسكين</option>${teachers}</select></div>
+    <div class="inline">
+      <div class="field"><label>عدد الساعات الشهرية</label><input id="mHours" type="number" step="0.5" value="${s ? s.monthly_hours : 4}"></div>
+      <div class="field"><label>قيمة الاشتراك</label><input id="mFee" type="number" step="0.01" value="${s ? s.fee : 0}"></div>
+    </div>
+    <div class="field"><label>العملة</label>
+      <select id="mCur">
+        <option value="USD" ${s && s.currency === 'USD' ? 'selected' : ''}>دولار $</option>
+        <option value="GBP" ${s && s.currency === 'GBP' ? 'selected' : ''}>إسترليني £</option>
+        <option value="EGP" ${s && s.currency === 'EGP' ? 'selected' : ''}>جنيه مصري ج.م</option>
+      </select></div>
+    <div class="inline">
+      <div class="field"><label>حالة الطالب</label>
+        <select id="mStatus"><option value="مستمر" ${s && s.status === 'مستمر' ? 'selected' : ''}>مستمر</option>
+        <option value="متوقف" ${s && s.status === 'متوقف' ? 'selected' : ''}>متوقف</option></select></div>
+      <div class="field"><label>حالة الدفع</label>
+        <select id="mPaid"><option value="0" ${s && !s.paid ? 'selected' : ''}>لم يدفع</option>
+        <option value="1" ${s && s.paid ? 'selected' : ''}>دفع</option></select></div>
+    </div>
+    <div class="field"><label>الدولة</label>
+      <select id="mCountry"><option value="UK" ${s && s.country === 'UK' ? 'selected' : ''}>بريطانيا</option>
+      <option value="US" ${s && s.country === 'US' ? 'selected' : ''}>أمريكا</option></select></div>
+    <div class="egp-preview" id="mPreview">إجمالي الدفع بسعر اليوم: —</div>
+    <button class="btn block lg" id="mSave" style="margin-top:14px">حفظ</button>
+  `);
+  const upd = () => {
+    const fee = Number($('#mFee').value) || 0, cur = $('#mCur').value;
+    $('#mPreview').textContent = 'إجمالي الدفع بسعر اليوم: ' + egp(toEGP(fee, cur));
+  };
+  ['#mFee', '#mCur'].forEach(s2 => $(s2).addEventListener('input', upd));
+  $('#mCur').addEventListener('change', upd);
+  upd();
+  $('#mSave').onclick = async () => {
+    const p = {
+      name: $('#mName').value.trim(),
+      teacher_id: $('#mTeacher').value,
+      monthly_hours: Number($('#mHours').value),
+      fee: Number($('#mFee').value),
+      currency: $('#mCur').value,
+      status: $('#mStatus').value,
+      country: $('#mCountry').value,
+      paid: $('#mPaid').value === '1'
+    };
+    if (!p.name) return toast('اكتب اسم الطالب', 'err');
+    if (id) p.id = id;
+    await rpc('admin_upsert_student', {p_pin: PIN, p});
+    closeModal(); toast(id ? 'تم التعديل' : 'تمت الإضافة'); refresh();
+  };
+}
+
+async function delStudent(id) {
+  const s = S.students.find(x => x.id === id);
+  openModal(`<h3>حذف طالبة<button class="close" onclick="closeModal()">×</button></h3>
+    <p>متأكد إنك عايز تحذف <b>${esc(s.name)}</b>؟ كل حلقاتها هتتحذف معاها.</p>
+    <div class="inline" style="margin-top:14px"><button class="btn grey" onclick="closeModal()">إلغاء</button>
+    <button class="btn red" id="yesDel">حذف</button></div>`);
+  $('#yesDel').onclick = async () => {
+    await rpc('admin_delete_student', {p_pin: PIN, p_student: id});
+    closeModal(); toast('تم الحذف'); refresh();
+  };
+}
+
+async function setPaid(id, paid) {
+  await rpc('admin_set_paid', {p_pin: PIN, p_student: id, p_paid: paid});
+  toast(paid ? 'تم تسجيل الدفع ✅' : 'تم التراجع');
+  refresh();
+}
+
+function remind(id) {
+  const s = S.students.find(x => x.id === id);
+  const st = S.settings;
+  const val = s.currency === 'USD' ? nf(s.fee) + '$' : s.currency === 'GBP' ? nf(s.fee) + '£' : nf(s.fee) + ' ج.م';
+  let msg;
+  if (s.currency === 'USD') {
+    msg = `السلام عليكم ورحمة الله وبركاته، إزيك يا أم ${s.name}؟ بتواصل مع حضرتك بخصوص دفع الاشتراك الجديد (${val}). التحويل متاح عبر حساب Zelle: ${st.zelle || '—'} أو حساب Cash App: ${st.cashapp || '—'}. جزاكم الله خيراً.`;
+  } else {
+    msg = `السلام عليكم ورحمة الله وبركاته، إزيك يا أم ${s.name}؟ بتواصل مع حضرتك بخصوص دفع الاشتراك الجديد (${val}). التحويل متاح على نفس التطبيق وعلى نفس الحساب. جزاكم الله خيراً.`;
+  }
+  openModal(`<h3>رسالة تذكير — ${esc(s.name)}<button class="close" onclick="closeModal()">×</button></h3>
+    <div class="card" style="background:var(--green-light);border:none"><p style="margin:0;font-size:.9rem;line-height:1.8">${esc(msg)}</p></div>
+    <div class="inline" style="margin-top:12px">
+      <button class="btn" id="waOpen">فتح واتساب</button>
+      <button class="btn ghost" id="waCopy">نسخ الرسالة</button>
+    </div>
+    <p class="note" style="margin-top:10px">واتساب هيفتح وانت تختار رقم الأم من جهات الاتصال.</p>`);
+  $('#waOpen').onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank');
+  $('#waCopy').onclick = async () => { await navigator.clipboard.writeText(msg); toast('تم نسخ الرسالة'); };
+}
+
+function slip(id) {
+  const t = S.teachers.find(x => x.id === id);
+  const rate = Number(S.settings.teacher_rate);
+  const earned = Number(t.completed_hours) * rate;
+  const expected = Number(t.expected_hours) * rate;
+  const txt = `كشف راتب المعلمة ${t.name}\nالشهر: ${S.settings.month_label}\nالطالبات: ${t.students}\nالساعات المنفذة: ${nf(t.completed_hours)} من ${nf(t.expected_hours)}\nسعر الساعة: ${nf(rate)} ج.م\nالمستحق حتى الآن: ${nf(earned)} ج.م\nالمتوقع كامل الشهر: ${nf(expected)} ج.م`;
+  openModal(`<h3>كشف راتب ${esc(t.name)}<button class="close" onclick="closeModal()">×</button></h3>
+    <div class="card" style="background:#fff"><pre style="white-space:pre-wrap;margin:0;font-family:inherit;font-size:.9rem;line-height:1.9">${esc(txt)}</pre></div>
+    <div class="inline" style="margin-top:12px"><button class="btn" id="slWa">إرسال واتساب</button>
+    <button class="btn ghost" id="slCopy">نسخ</button></div>`);
+  $('#slWa').onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank');
+  $('#slCopy').onclick = async () => { await navigator.clipboard.writeText(txt); toast('تم النسخ'); };
+}
+
+function teacherPinModal(id) {
+  const t = S.teachers.find(x => x.id === id);
+  openModal(`<h3>رقم ${esc(t.name)} السري<button class="close" onclick="closeModal()">×</button></h3>
+    <div class="field"><label>رقم سري جديد (4 أرقام)</label><input id="tpVal" type="password" inputmode="numeric" placeholder="••••"></div>
+    <button class="btn block" id="tpSave">حفظ</button>`);
+  $('#tpSave').onclick = async () => {
+    const v = $('#tpVal').value.trim();
+    if (v.length < 4) return toast('4 أرقام على الأقل', 'err');
+    await rpc('admin_teacher_pin', {p_pin: PIN, p_teacher: id, p_new_pin: v});
+    closeModal(); toast('تم تغيير الرقم');
+  };
+}
+
+async function delSession(id) {
+  await rpc('admin_session_delete', {p_pin: PIN, p_session: id});
+  toast('تم حذف الحلقة'); refresh();
+}
+
+function editSession(id) {
+  const s = S.sessions.find(x => x.id === id);
+  openModal(`<h3>تعديل حلقة — ${esc(s.student_name)}<button class="close" onclick="closeModal()">×</button></h3>
+    <div class="field"><label>المدة</label>
+      <select id="esMin"><option value="30" ${s.minutes === 30 ? 'selected' : ''}>30 دقيقة (0.5 ساعة)</option>
+      <option value="45" ${s.minutes === 45 ? 'selected' : ''}>45 دقيقة (0.75 ساعة)</option>
+      <option value="60" ${s.minutes === 60 ? 'selected' : ''}>60 دقيقة (1 ساعة)</option></select></div>
+    <div class="field"><label>التاريخ</label><input id="esDate" type="date" value="${s.session_date}"></div>
+    <button class="btn block" id="esSave">حفظ</button>`);
+  $('#esSave').onclick = async () => {
+    await rpc('admin_session_update', {p_pin: PIN, p_session: id, p_minutes: Number($('#esMin').value), p_date: $('#esDate').value});
+    closeModal(); toast('تم التعديل'); refresh();
+  };
+}
+
+function addSessionModal() {
+  const opts = activeStudents().map(s => `<option value="${s.id}">${esc(s.name)} — ${esc(s.teacher_name || 'بدون معلمة')}</option>`).join('');
+  openModal(`<h3>تسجيل حلقة يدويًا<button class="close" onclick="closeModal()">×</button></h3>
+    <div class="field"><label>الطالبة</label><select id="asStu">${opts}</select></div>
+    <div class="field"><label>المدة</label><select id="asMin">
+      <option value="30">30 دقيقة (0.5 ساعة)</option><option value="45">45 دقيقة (0.75 ساعة)</option>
+      <option value="60">60 دقيقة (1 ساعة)</option></select></div>
+    <div class="field"><label>التاريخ</label><input id="asDate" type="date" value="${new Date().toISOString().slice(0, 10)}"></div>
+    <button class="btn block" id="asSave">تسجيل</button>`);
+  $('#asSave').onclick = async () => {
+    await rpc('admin_session_add', {p_pin: PIN, p_student: $('#asStu').value, p_minutes: Number($('#asMin').value), p_date: $('#asDate').value});
+    closeModal(); toast('تم تسجيل الحلقة'); refresh();
+  };
+}
+
+function newMonth() {
+  openModal(`<h3>بدء شهر جديد<button class="close" onclick="closeModal()">×</button></h3>
+    <p>هيتحفظ ملخص شهر <b>${esc(S.settings.month_label)}</b> في الأرشيف، وبعدها كل الطالبات بيرجعوا «لم يدفع» والعدادات تبدأ من جديد.</p>
+    <div class="inline" style="margin-top:14px"><button class="btn grey" onclick="closeModal()">إلغاء</button>
+    <button class="btn red" id="yesNm">ابدأ الشهر</button></div>`);
+  $('#yesNm').onclick = async () => {
+    const r = await rpc('admin_new_month', {p_pin: PIN});
+    closeModal();
+    toast('تم بدء شهر جديد — اتأرشف ' + (r.archive.month_label || ''));
+    refresh();
+  };
+}
+
+/* ---------- init ---------- */
+$('#loginBtn').onclick = login;
+$('#pin').addEventListener('keydown', e => { if (e.key === 'Enter') login(); });
+$('#logoutBtn').onclick = logout;
+$('#refreshBtn').onclick = () => { refresh(); toast('تم التحديث'); };
+$('#rateBtn').onclick = () => autoRate(false);
+window.closeModal = closeModal;
+
+if (PIN) start();
