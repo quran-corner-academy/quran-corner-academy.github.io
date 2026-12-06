@@ -9,6 +9,9 @@ let TAB = 'home';
 let modalOpen = false;
 let pending = false;
 let channel = null;
+let N = {unread: 0, items: []};
+let nLastAt = null;          // أحدث إشعار وقت ما الصفحة فتحت — أي أحدث منه يبقى جديد
+let bellOpen = false;
 
 /* ---------- helpers ---------- */
 const nf = n => new Intl.NumberFormat('en-US', {maximumFractionDigits: 2}).format(Number(n) || 0);
@@ -89,6 +92,8 @@ async function start() {
   render();
   subscribe();
   autoRate();
+  loadNotifications(false);
+  setupPush();
 }
 function subscribe() {
   if (channel) return;
@@ -101,7 +106,181 @@ async function refresh() {
   try {
     S = await rpc('admin_state', {p_pin: PIN});
     render();
+    loadNotifications(true);
   } catch (e) { /* ignore transient */ }
+}
+
+/* ---------- إشعارات المعلمات ---------- */
+const N_ICON = {login: '🔑', session: '📚', delete: '🗑️', reset: '🔄', target: '🎯', slot: '🗓️'};
+
+async function loadNotifications(announce) {
+  try {
+    const r = await rpc('admin_notifications', {p_pin: PIN});
+    if (!r || !r.ok) return;
+    const items = r.items || [];
+    const newest = items.length ? items[0].at : null;
+    if (announce && nLastAt && newest && newest > nLastAt) {
+      const fresh = items.filter(i => i.at > nLastAt);
+      if (fresh.length) {
+        ding();
+        const f = fresh[0];
+        toast((f.teacher || 'معلمة') + ' ' + f.action + (f.detail ? ' — ' + f.detail : ''), 'ok');
+      }
+    }
+    if (!nLastAt && newest) nLastAt = newest;
+    if (announce && newest && newest > nLastAt) nLastAt = newest;
+    N = {unread: r.unread || 0, items};
+    renderBell();
+    if (bellOpen) $('#bellList').innerHTML = bellListHTML();
+  } catch (e) { /* الشبكة فصلت — نحاول تاني مع التحديث اللي بعده */ }
+}
+
+function renderBell() {
+  const b = $('#nBadge');
+  if (!b) return;
+  const n = N.unread || 0;
+  b.textContent = n > 99 ? '99+' : String(n);
+  b.classList.toggle('hidden', n === 0);
+  const btn = $('#bellBtn');
+  if (btn) btn.classList.toggle('ringing', n > 0);
+}
+
+function bellListHTML() {
+  if (!N.items.length) return '<div class="bell-empty">مفيش حركة من المعلمات لسه</div>';
+  return N.items.map(i => `
+    <div class="n-item ${i.read ? '' : 'unread'}">
+      <div class="n-ico">${N_ICON[i.kind] || '🔔'}</div>
+      <div class="n-body">
+        <div class="n-top"><span class="n-who">${esc(i.teacher || 'معلمة')}</span><span class="n-what">${esc(i.action || '')}</span></div>
+        ${i.detail ? `<div class="n-det">${esc(i.detail)}</div>` : ''}
+        <div class="n-time">${fmtDT(i.at)}</div>
+      </div>
+    </div>`).join('');
+}
+
+function toggleBell() {
+  bellOpen = !bellOpen;
+  const p = $('#bellPanel');
+  p.classList.toggle('hidden', !bellOpen);
+  if (bellOpen) {
+    $('#bellList').innerHTML = bellListHTML();
+    markNotificationsRead(null);
+  }
+}
+
+async function markNotificationsRead(id) {
+  try {
+    const r = await rpc('admin_read_notifications', {p_pin: PIN, p_id: id});
+    if (r && r.ok) {
+      N = {unread: r.unread || 0, items: r.items || []};
+      renderBell();
+      $('#bellList').innerHTML = bellListHTML();
+    }
+  } catch (e) { /* ignore */ }
+}
+
+/* نغمة خفيفة عند وصول إشعار جديد */
+let audioCtx = null;
+function ding() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const now = audioCtx.currentTime;
+    [[880, 0], [1174, 0.14]].forEach(([f, t]) => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0, now + t);
+      g.gain.linearRampToValueAtTime(0.09, now + t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + t + 0.38);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(now + t); o.stop(now + t + 0.42);
+    });
+  } catch (e) { /* الصوت مش متاح — الإشعار نفسه بيظهر عادي */ }
+}
+
+
+/* ---------- إشعارات الموبايل (Web Push) ---------- */
+let pushState = 'unknown';
+
+const b64uToU8 = s => {
+  const p = '='.repeat((4 - s.length % 4) % 4);
+  const b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(b, c => c.charCodeAt(0));
+};
+const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = () => window.navigator.standalone === true ||
+  (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+
+async function setupPush() {
+  try {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+      pushState = (isIOS() && !isStandalone()) ? 'ios-install' : 'unsupported';
+      return renderPushCard();
+    }
+    const reg = await navigator.serviceWorker.register('/sw.js', {scope: '/'});
+    await navigator.serviceWorker.ready;
+    if (Notification.permission === 'default') {
+      try { await Notification.requestPermission(); } catch (e) {}
+    }
+    if (Notification.permission !== 'granted') {
+      pushState = Notification.permission === 'denied' ? 'denied' : 'default';
+      return renderPushCard();
+    }
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: b64uToU8(QC.vapid)});
+    }
+    const j = sub.toJSON();
+    await rpc('admin_push_subscribe', {p_pin: PIN, p: {endpoint: j.endpoint, keys: j.keys, label: (isIOS() ? 'iPhone' : 'Android/كمبيوتر')}});
+    pushState = 'ok';
+  } catch (e) {
+    pushState = 'error';
+  }
+  renderPushCard();
+}
+
+function renderPushCard() {
+  const el = $('#pushCard');
+  if (el) el.innerHTML = pushCardInner();
+}
+
+function pushCardInner() {
+  const map = {
+    ok: ['green', '✅ الإشعارات مفعّلة على الجهاز ده — هتوصلك حتى لو التطبيق مقفول'],
+    denied: ['red', '❌ الإشعارات مرفوضة على الجهاز ده. من إعدادات المتصفح ← الموقع ده ← الإشعارات، فعّلها وبعدين افتح التطبيق تاني'],
+    default: ['gold', 'لسه محتاج توافق على إذن الإشعارات'],
+    'ios-install': ['gold', 'على الآيفون الإشعارات بتشتغل بعد ما تضيف التطبيق على الشاشة الرئيسية'],
+    unsupported: ['grey', 'المتصفح ده مش بيدعم الإشعارات — افتح الرابط من سفاري أو كروم'],
+    error: ['red', 'حصلت مشكلة في تفعيل الإشعارات — اقفل التطبيق وافتحه تاني'],
+    unknown: ['grey', 'بيتجهز…']
+  };
+  const [kind, msg] = map[pushState] || map.unknown;
+  const iosSteps = pushState === 'ios-install' ? `
+    <div class="hint" style="font-size:.8rem;line-height:2;margin-top:6px">
+      <b>خطوات الآيفون (٣ خطوات):</b><br>
+      ١) افتح الرابط في <b>سفاري</b><br>
+      ٢) اضغط زرار المشاركة ⬆️ ← <b>إضافة إلى الشاشة الرئيسية</b><br>
+      ٣) افتح أيقونة «ركن القرآن» من الشاشة الرئيسية ووافق على الإشعارات
+    </div>` : '';
+  return `
+    <div class="section-title" style="margin-top:0">🔔 إشعارات الموبايل</div>
+    <div class="pill ${kind}" style="display:block;padding:9px 11px;font-size:.8rem;line-height:1.9">${msg}</div>
+    ${iosSteps}
+    <div class="hint" style="font-size:.72rem;color:var(--muted);margin-top:6px">أي حركة من أي معلمة (دخول، تسجيل حلقة، تعديل، تراجع) بتوصلك إشعار على الموبايل، وجوه اللوحة كمان في الجرس فوق.</div>
+    <div style="display:flex;gap:8px;margin-top:10px">
+      <button class="btn sm ghost" id="pushEnable" style="flex:1">فعّل الإشعارات</button>
+      <button class="btn sm gold" id="pushTest" style="flex:1">جرّب الإشعار</button>
+    </div>`;
+}
+
+async function testPush() {
+  try {
+    await rpc('admin_push_test', {p_pin: PIN});
+    toast('اتبعت إشعار تجربة — استنى ثانية');
+  } catch (e) {
+    toast('مش قادر أبعت الإشعار', 'err');
+  }
 }
 
 /* ---------- rates ---------- */
@@ -363,6 +542,10 @@ function viewSettings() {
     <div class="section-title" style="margin-top:0">🔐 رقمك السري (لوحة الإدارة)</div>
     <div class="field"><label>رقم سري جديد</label><input id="newAdminPin" type="password" inputmode="numeric" placeholder="••••"></div>
     <button class="btn block sm" id="saveAdminPin">تغيير الرقم السري</button>
+  </div>
+
+  <div class="card" id="pushCard">
+    ${pushCardInner()}
   </div>
 
   <div class="card">
@@ -789,6 +972,17 @@ $('#pin').addEventListener('keydown', e => { if (e.key === 'Enter') login(); });
 $('#logoutBtn').onclick = logout;
 $('#refreshBtn').onclick = () => { refresh(); toast('تم التحديث'); };
 $('#rateBtn').onclick = () => autoRate(false);
+$('#bellBtn').onclick = toggleBell;
+document.addEventListener('click', e => {
+  if (e.target.closest('#pushEnable')) { setupPush(); }
+  if (e.target.closest('#pushTest')) { testPush(); }
+});
+$('#bellRead').onclick = () => markNotificationsRead(null);
+document.addEventListener('click', e => {
+  if (!bellOpen) return;
+  if (e.target.closest('#bellPanel') || e.target.closest('#bellBtn')) return;
+  toggleBell();
+});
 window.closeModal = closeModal;
 
 if (PIN) start();
