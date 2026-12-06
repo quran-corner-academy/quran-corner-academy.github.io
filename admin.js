@@ -228,6 +228,7 @@ function studentCard(s) {
       ${Number(s.resets_count) ? `<span class="pill grey">اتصفّر ${iso(s.resets_count)}×</span>` : ''}
       ${(s.slots && s.slots.length) ? `<span class="pill grey">من المواعيد: ${iso(nf(s.slots.length * 4))} ساعة/شهر</span>` : ''}
     </div>
+    ${(s.target_changed_by_teacher && s.target_changes && s.target_changes[0]) ? `<div class="hint" style="font-size:.72rem;color:#8a6d1f;font-weight:700;margin-top:4px">✏️ الهدف عدّلته المعلمة: ${iso(nf(s.target_changes[0].old) + ' → ' + nf(s.target_changes[0].new))} ساعة — ${esc(s.target_changes[0].by || '—')} · ${new Date(s.target_changes[0].at).toLocaleString('ar-EG', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'})}</div>` : ''}
     ${s.last_reset_at ? `<div class="hint" style="font-size:.7rem;color:var(--muted);margin-top:4px">آخر تصفير: ${new Date(s.last_reset_at).toLocaleString('ar-EG', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'})} — ${esc(s.last_reset_by || '—')}</div>` : ''}
     <div class="slot-line">🗓️ ${(s.slots && s.slots.length)
       ? s.slots.map(sl => `<span class="slot-chip">${dayName(sl.weekday)} ${iso(sl.time)}</span>`).join('')
@@ -422,6 +423,7 @@ function studentModal(id) {
     <div class="field"><label>المعلمة</label><select id="mTeacher"><option value="">قيد التسكين</option>${teachers}</select></div>
     <div class="inline">
       <div class="field"><label>عدد الساعات الشهرية</label><input id="mHours" type="number" step="0.5" value="${s ? s.monthly_hours : 4}">
+        ${s && s.target_changes && s.target_changes.length ? `<div class="hint">آخر تعديلات الهدف: ${s.target_changes.map(c => iso(nf(c.old) + '→' + nf(c.new)) + ' ' + esc(c.by || '')).join(' · ')}</div>` : ''}
         ${s && s.slots && s.slots.length ? `<div class="hint">من المواعيد الأسبوعية: ${iso(nf(s.slots.length * 4))} ساعة/شهر (${iso(s.slots.length)} ميعاد أسبوعيًا × ٤ أسابيع × ساعة)</div>` : ''}</div>
       <div class="field"><label>قيمة الاشتراك</label><input id="mFee" type="number" step="0.01" value="${s ? s.fee : 0}"></div>
     </div>
