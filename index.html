@@ -71,6 +71,23 @@ window.qcKillSplash = function () {
 window.addEventListener('load', function () { setTimeout(window.qcKillSplash, 800); });
 setTimeout(window.qcKillSplash, 3000);
 </script>
+<script>
+/* امسح أي كاش قديم وحدّث الـservice worker من غير ما نلغي الإشعارات */
+(function () {
+  try {
+    if (window.caches && caches.keys) caches.keys().then(function (ks) {
+      ks.forEach(function (k) { try { caches.delete(k); } catch (e) {} });
+    });
+  } catch (e) {}
+  try {
+    if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
+      navigator.serviceWorker.getRegistrations().then(function (rs) {
+        rs.forEach(function (r) { try { r.update(); } catch (e) {} });
+      });
+    }
+  } catch (e) {}
+})();
+</script>
 <div id="splash">
   <img class="logo-full" src="/logo-full.png" alt="أكاديمية ركن القرآن">
   <p>السلام عليكم ورحمة الله وبركاته</p>
