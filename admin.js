@@ -1,7 +1,7 @@
 /* ===== أكاديمية ركن القرآن — لوحة الإدارة ===== */
 const sb = supabase.createClient(QC.url, QC.key);
 const $ = s => document.querySelector(s);
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 let PIN = localStorage.getItem('qc_admin_pin') || sessionStorage.getItem('qc_admin_pin') || '';
 
