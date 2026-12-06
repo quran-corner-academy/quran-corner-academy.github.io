@@ -375,6 +375,10 @@
     "إضافة إلى الشاشة الرئيسية": "Add to Home screen",
     "الرقم السري من إدارة الأكاديمية. لو مش عارفاه كلّمي الإدارة": "The PIN comes from the academy admin. If you don't have it, ask the admin.",
     "الملف بينزل في مجلد التنزيلات": "The file goes to your Downloads folder",
+    "لسه مفيش حلقات متسجلة الشهر ده": "No lessons logged this month yet",
+    "لوحة المعلمات على رابط منفصل": "The teacher portal is on a separate link",
+    "حلقات متسجلة": "lessons logged",
+    "مفيش حلقات": "No lessons",
 
     /* ---- notifications cards ---- */
     "فعّل": "Turn on",
@@ -483,15 +487,39 @@
     return s.replace(/[٠-٩]/g, function (d) { return DIG[d]; }).replace(/\u066b/g, '.').replace(/\u066c/g, ',');
   }
 
+  function own(t) { return Object.prototype.hasOwnProperty.call(EN, t); }
+
+  /* one attempt: exact match, then with a leading emoji/symbol prefix kept, then rules */
+  function tr1(t) {
+    if (!t) return t;
+    if (own(t)) return EN[t];
+    var m = t.match(/^([^\u0600-\u06FF]*?)([\u0600-\u06FF][\s\S]*)$/);
+    if (m && m[1]) {
+      var inner = tr1(m[2]);
+      if (inner !== m[2]) return m[1] + inner;
+    }
+    for (var i = 0; i < RULES.length; i++) {
+      if (RULES[i][0].test(t)) return t.replace(RULES[i][0], RULES[i][1]);
+    }
+    return t;
+  }
+
+  /* leftover Arabic next to a translated part: translate each piece around separators */
+  function segFix(s) {
+    return s.split(/(\s*[\u2014\u00b7:+\u061f?!]\s*)/).map(function (p) {
+      if (!p || !AR.test(p)) return p;
+      var lead = p.match(/^\s*/)[0], trail = p.match(/\s*$/)[0], core = p.trim();
+      return lead + tr1(core) + trail;
+    }).join('');
+  }
+
   function translate(text) {
     var clean = text.replace(STRIP, '').replace(/\s+/g, ' ').trim();
     if (!clean) return null;
-    if (Object.prototype.hasOwnProperty.call(EN, clean)) return EN[clean];
-    for (var i = 0; i < RULES.length; i++) {
-      var r = RULES[i];
-      if (r[0].test(clean)) return clean.replace(r[0], r[1]);
-    }
-    return null;
+    var out = tr1(clean);
+    if (out !== clean && AR.test(out)) out = segFix(out);
+    if (out === clean) return null;
+    return out;
   }
 
   var SKIP = { SCRIPT: 1, STYLE: 1, TEXTAREA: 1, NOSCRIPT: 1, CODE: 1, PRE: 1 };
