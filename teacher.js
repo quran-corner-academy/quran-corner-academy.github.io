@@ -193,10 +193,24 @@ function logModal(studentId) {
 }
 
 async function undo(id) {
-  try {
-    const r = await rpc('teacher_delete_session', {p_name: NAME, p_pin: PIN, p_session: id});
-    if (r && r.ok) { S = r; render(); toast('تم التراجع عن الحلقة'); }
-  } catch (e) { toast('مش قادر', 'err'); }
+  const x = (S.sessions || []).find(s => s.id === id) || {};
+  const when = x.created_at ? new Date(x.created_at).toLocaleString('ar-EG', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) : '—';
+  modalOpen = true;
+  $('#modalRoot').innerHTML = `<div class="modal-bg" id="mbg"><div class="modal">
+    <h3>تراجع عن حلقة<button class="close" onclick="closeModal()">×</button></h3>
+    <p>هتتشال حلقة <b>${esc(x.student_name || '—')}</b> — ${iso(x.minutes || '—')} دقيقة — ${iso(when)}.</p>
+    <p class="note">هتتشال من عداد الطالبة ومن مستحقاتك، وبتتسجل في سجل الحذف عند الإدارة (مين شالها وامتى)، والإدارة تقدر ترجّعها.</p>
+    <div class="inline" style="margin-top:14px"><button class="btn grey" onclick="closeModal()">إلغاء</button>
+    <button class="btn red" id="yesUndo">أيوة، شيلها</button></div>
+  </div></div>`;
+  $('#mbg').addEventListener('click', e => { if (e.target.id === 'mbg') closeModal(); });
+  $('#yesUndo').onclick = async () => {
+    try {
+      const r = await rpc('teacher_delete_session', {p_name: NAME, p_pin: PIN, p_session: id});
+      if (r && r.ok) { S = r; closeModal(); render(); toast('تم التراجع عن الحلقة'); }
+      else { toast('مش قادر', 'err'); }
+    } catch (e) { toast('مش قادر', 'err'); }
+  };
 }
 
 /* ---------- تعديل الهدف ---------- */
