@@ -263,8 +263,8 @@ function viewPay() {
     </div></div>`;
   return `
   <div class="grid2">
-    <div class="stat green"><span class="label">💵 المُحصّل بالدولار</span><span class="value">${usd.length} × $</span><span class="hint">${nf(usd.reduce((a, s) => a + Number(s.fee), 0))} دولار</span></div>
-    <div class="stat green"><span class="label">💷 المُحصّل بالإسترليني</span><span class="value">${gbp.length} × £</span><span class="hint">${nf(gbp.reduce((a, s) => a + Number(s.fee), 0))} إسترليني</span></div>
+    <div class="stat green"><span class="label">💵 المُحصّل بالدولار</span><span class="value">${iso(nf(usd.reduce((a, s) => a + Number(s.fee), 0)) + ' $')}</span><span class="hint">${usd.length} طالبة دفعت</span></div>
+    <div class="stat green"><span class="label">💷 المُحصّل بالإسترليني</span><span class="value">${iso(nf(gbp.reduce((a, s) => a + Number(s.fee), 0)) + ' £')}</span><span class="hint">${gbp.length} طالبة دفعت</span></div>
     <div class="stat gold"><span class="label">🏦 إجمالي الفلوس في جيبك الآن</span><span class="value">${egp(collectedEGP)}</span><span class="hint">بسعر اليوم</span></div>
     <div class="stat red"><span class="label">⏳ المتبقي عند الطلاب</span><span class="value">${egp(remainingEGP)}</span><span class="hint">${unpaid.length} طالبة</span></div>
   </div>
