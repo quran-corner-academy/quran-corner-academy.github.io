@@ -1,7 +1,7 @@
 /* ===== بوابة المعلمات ===== */
 const sb = supabase.createClient(QC.url, QC.key);
 const $ = s => document.querySelector(s);
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 let NAME = localStorage.getItem('qc_t_name') || sessionStorage.getItem('qc_t_name') || '';
 let PIN = localStorage.getItem('qc_t_pin') || sessionStorage.getItem('qc_t_pin') || '';
