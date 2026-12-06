@@ -15,6 +15,7 @@ function clearPin() {
 let S = null;
 let TAB = 'home';
 let modalOpen = false;
+let WAG = {};
 let pending = false;
 let channel = null;
 let N = {unread: 0, items: []};
@@ -98,6 +99,7 @@ async function start() {
   autoRate();
   loadNotifications(false);
   setupPush();
+  loadWaGroups();
   startPolling();
 }
 
@@ -495,6 +497,7 @@ function studentCard(s) {
     <div class="rowline">
       <span>${iso(nf(done) + ' / ' + nf(target))} ساعة · ${iso(s.completed_sessions)} حلقة</span>
       <span class="tag-row">
+        ${WAG[s.id] ? `<button class="btn sm ghost" data-openwa="${s.id}">🔗 الجروب</button>` : ''}
         <button class="btn sm ghost" data-edit="${s.id}">تعديل</button>
         <button class="btn sm grey" data-del="${s.id}">حذف</button>
       </span>
@@ -682,6 +685,7 @@ function bindView() {
     });
   };
   document.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => studentModal(b.dataset.edit));
+  document.querySelectorAll('[data-openwa]').forEach(b => b.onclick = () => window.open(WAG[b.dataset.openwa], '_blank'));
   document.querySelectorAll('[data-del]').forEach(b => b.onclick = () => delStudent(b.dataset.del));
   document.querySelectorAll('[data-pay]').forEach(b => b.onclick = () => setPaid(b.dataset.pay, true));
   document.querySelectorAll('[data-unpay]').forEach(b => b.onclick = () => setPaid(b.dataset.unpay, false));
@@ -751,6 +755,9 @@ function studentModal(id) {
     <div class="field"><label>الدولة</label>
       <select id="mCountry"><option value="UK" ${s && s.country === 'UK' ? 'selected' : ''}>بريطانيا</option>
       <option value="US" ${s && s.country === 'US' ? 'selected' : ''}>أمريكا</option></select></div>
+    ${s ? `<div class="field"><label>لينك جروب واتساب (اختياري)</label>
+      <input id="mWaGroup" dir="ltr" placeholder="https://chat.whatsapp.com/..." value="${esc(WAG[s.id] || '')}">
+      <div class="hint">لو حطيت اللينك، زرار التذكير عند المعلمة بيفتح جروب الطالبة على طول.</div></div>` : ''}
     <div class="egp-preview" id="mPreview">إجمالي الدفع بسعر اليوم: —</div>
     <button class="btn block lg" id="mSave" style="margin-top:14px">حفظ</button>
   `);
@@ -775,6 +782,12 @@ function studentModal(id) {
     if (!p.name) return toast('اكتب اسم الطالب', 'err');
     if (id) p.id = id;
     await rpc('admin_upsert_student', {p_pin: PIN, p});
+    const wag = $('#mWaGroup');
+    if (id && wag) {
+      const r2 = await rpc('admin_set_wa_group', {p_pin: PIN, p_student: id, p_link: wag.value.trim()});
+      if (r2 && r2.ok) { if (r2.wa_group) WAG[id] = r2.wa_group; else delete WAG[id]; }
+      else { closeModal(); toast('اللينك مش صح — لازم chat.whatsapp.com', 'err'); refresh(); return; }
+    }
     closeModal(); toast(id ? 'تم التعديل' : 'تمت الإضافة'); refresh();
   };
 }
@@ -1270,3 +1283,12 @@ if (PIN) start();
     };
   } catch (e) {}
 })();
+
+
+/* ---------- لينكات جروبات الواتساب ---------- */
+async function loadWaGroups() {
+  try {
+    const r = await rpc('admin_wa_links', {p_pin: PIN});
+    if (r && r.ok) { WAG = r.links || {}; render(); }
+  } catch (e) { /* مشكلة نت */ }
+}
