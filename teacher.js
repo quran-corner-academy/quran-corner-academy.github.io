@@ -78,6 +78,7 @@ async function start() {
   render();
   subscribe();
   loadReminders();
+  loadWaLinks();
   setupPush();
   if (!window.__remTimer) window.__remTimer = setInterval(loadReminders, 60000);
 }
@@ -128,6 +129,8 @@ function render() {
   document.querySelectorAll('[data-delslot]').forEach(b => b.onclick = () => delSlotModal(b.dataset.delslot, b.dataset.stu));
   document.querySelectorAll('[data-reset]').forEach(b => b.onclick = () => resetModal(b.dataset.reset));
   document.querySelectorAll('[data-target]').forEach(b => b.onclick = () => targetModal(b.dataset.target));
+  document.querySelectorAll('[data-wagroup]').forEach(b => b.onclick = () => waGroupModal(b.dataset.wagroup));
+  document.querySelectorAll('[data-openwa]').forEach(b => b.onclick = () => window.open(WA[b.dataset.openwa], '_blank'));
   paintReminders(); paintToday(); bindPush();
 }
 
@@ -167,6 +170,10 @@ function card(s) {
               <button class="mini" data-delslot="${sl.id}" data-stu="${s.id}" title="حذف">🗑️</button>
             </span></div>`).join('')
         : '<div class="slot-empty">مفيش مواعيد محددة لسه — اضغطي «＋ ميعاد»</div>'}
+    </div>
+    <div class="cycle-line" style="margin-top:2px">
+      <button class="btn sm ghost" data-wagroup="${s.id}">${WA[s.id] ? '🔗 جروب واتساب ✅' : '🔗 ضيفي لينك جروب واتساب'}</button>
+      ${WA[s.id] ? `<button class="btn sm ghost" data-openwa="${s.id}">فتح الجروب</button>` : ''}
     </div>
     <button class="log-btn" data-log="${s.id}">تسجيل إتمام حلقة ✅</button>
     ${Number(s.completed_sessions) ? `<button class="btn block sm grey" data-reset="${s.id}" style="margin-top:8px">تصفير العداد ↺ (دورة جديدة)</button>` : ''}
@@ -386,6 +393,7 @@ if (NAME && PIN) {
 
 /* ---------- تذكير المواعيد + إشعارات المعلمة ---------- */
 let REM = [];
+let WA = {};
 let pushState = 'unknown';
 
 const b64uToU8 = s => {
@@ -442,7 +450,7 @@ function todaySlots() {
   const wd = cairoWeekday();
   const out = [];
   (S.students || []).forEach(st => (st.slots || []).forEach(sl => {
-    if (Number(sl.weekday) === wd) out.push({id: sl.id, student: st.name, time: sl.time, label: label12(sl.time)});
+    if (Number(sl.weekday) === wd) out.push({id: sl.id, sid: st.id, student: st.name, time: sl.time, label: label12(sl.time)});
   }));
   out.sort((a, b) => String(a.time).localeCompare(String(b.time)));
   return out;
@@ -464,17 +472,82 @@ function paintToday() {
 }
 
 function waReminder(slotId) {
-  let student = '', label = '', mins = null;
+  let student = '', label = '', mins = null, sid = null;
   const r = REM.find(x => String(x.slot_id) === String(slotId));
-  if (r) { student = r.student; label = r.label; mins = Number(r.minutes); }
+  if (r) { student = r.student; label = r.label; mins = Number(r.minutes); sid = r.student_id; }
   else {
     const t = todaySlots().find(x => String(x.id) === String(slotId));
     if (!t) return;
-    student = t.student; label = t.label;
+    student = t.student; label = t.label; sid = t.sid;
   }
   const when = (mins !== null && mins > 0 && mins <= 20) ? 'بعد ربع ساعة' : 'النهاردة';
   const text = 'استعدوا، حلقة ' + student + ' ' + when + ' — الساعة ' + label;
-  window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank');
+  const link = sid ? WA[sid] : null;
+  if (link) {
+    const copied = copyText(text);
+    window.open(link, '_blank');
+    copied.then(ok => toast(ok ? 'الرسالة اتنسخت، الصقها وابعت' : 'انسخ الرسالة يدوي: ' + text, ok ? 'gold' : 'err'));
+  } else {
+    toast('ضيفي لينك جروب ' + student + ' مرة واحدة من كارت الطالبة', 'err');
+    window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank');
+  }
+}
+
+function copyText(t) {
+  return new Promise(resolve => {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(t).then(() => resolve(true)).catch(() => resolve(fallbackCopy(t)));
+    } else resolve(fallbackCopy(t));
+  });
+}
+
+function fallbackCopy(t) {
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = t; ta.style.position = 'fixed'; ta.style.top = '-1000px'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.focus(); ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  } catch (e) { return false; }
+}
+
+async function loadWaLinks() {
+  try {
+    const r = await rpc('teacher_wa_links', {p_name: NAME, p_pin: PIN});
+    if (r && r.ok) { WA = r.links || {}; render(); }
+  } catch (e) { /* مشكلة نت */ }
+}
+
+function waGroupModal(studentId) {
+  const s = S.students.find(x => x.id === studentId);
+  if (!s) return;
+  const cur = WA[studentId] || '';
+  modalOpen = true;
+  $('#modalRoot').innerHTML = `<div class="modal-bg" id="mbg"><div class="modal">
+    <h3>لينك جروب واتساب — ${esc(s.name)}<button class="close" onclick="closeModal()">×</button></h3>
+    <p class="note">افتحي جروب الطالبة في واتساب ← معلومات الجروب ← «دعوة عبر رابط» ← انسخي اللينك والصقيه هنا. مرة واحدة بس، وبعدها زرار التذكير هيفتح جروبها على طول.</p>
+    <div class="field"><label>لينك الجروب</label>
+      <input id="wagLink" dir="ltr" placeholder="https://chat.whatsapp.com/..." value="${esc(cur)}"></div>
+    <p class="note">لازم يبدأ بـ chat.whatsapp.com</p>
+    <div class="inline" style="margin-top:14px"><button class="btn grey" onclick="closeModal()">إلغاء</button>
+    ${cur ? '<button class="btn red" id="wagClear">مسح اللينك</button>' : ''}
+    <button class="btn" id="wagSave">حفظ</button></div>
+  </div></div>`;
+  $('#mbg').addEventListener('click', e => { if (e.target.id === 'mbg') closeModal(); });
+  const save = async (val) => {
+    try {
+      const r = await rpc('teacher_set_wa_group', {p_name: NAME, p_pin: PIN, p_student: studentId, p_link: val});
+      if (r && r.ok) {
+        if (r.wa_group) WA[studentId] = r.wa_group; else delete WA[studentId];
+        closeModal(); render(); toast(r.wa_group ? 'تم حفظ لينك الجروب ✅' : 'تم مسح اللينك', r.wa_group ? 'gold' : '');
+      } else if (r && r.error === 'bad_link') {
+        toast('اللينك مش صح — لازم chat.whatsapp.com', 'err');
+      } else toast('مش قادر أحفظ — جرّبي تاني', 'err');
+    } catch (e) { toast('حصل خطأ', 'err'); }
+  };
+  $('#wagSave').onclick = () => save($('#wagLink').value.trim());
+  const c = $('#wagClear'); if (c) c.onclick = () => save('');
 }
 
 function pushCardInner() {
