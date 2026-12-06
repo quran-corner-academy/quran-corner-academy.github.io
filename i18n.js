@@ -378,6 +378,8 @@
     "لسه مفيش حلقات متسجلة الشهر ده": "No lessons logged this month yet",
     "لوحة المعلمات على رابط منفصل": "The teacher portal is on a separate link",
     "لسه محدش دفع": "Nobody has paid yet",
+    "🔗 جروب واتساب ✅": "🔗 WhatsApp group ✅",
+    "لسه مسجلتيش حلقة": "You haven't logged a lesson yet",
     "متأخرين": "Overdue",
     "الدولار → جنيه": "USD → EGP",
     "الإسترليني → جنيه": "GBP → EGP",
@@ -558,6 +560,7 @@
     if (AR.test(out)) out = tokenFix(out);
     if (AR.test(out)) out = segFix(out);
     if (out === clean) return null;
+    if (trail && out.slice(-trail.length) === trail) return out;
     return out + trail;
   }
 
