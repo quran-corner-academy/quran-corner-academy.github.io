@@ -574,7 +574,7 @@ function viewSchedule() {
           <div><div class="slot-main">${iso(sl.time)} — ${esc(sl.student_name || '—')}</div>
             <div class="student-meta"><span class="pill grey">${esc(sl.teacher_name || 'قيد التسكين')}</span></div></div>
           <button class="btn sm red" data-delsched="${sl.id}">حذف</button>
-        </div></div>`).join('') : '<div class="empty">مفيش مواعيد</div>'}`;
+        </div></div>`).join('') : '<div class="slot-empty" style="margin-bottom:10px">مفيش مواعيد</div>'}`;
   }).join('')}`;
 }
 
