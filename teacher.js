@@ -158,7 +158,7 @@ function card(s) {
       <span class="pill grey">الهدف ${iso(nf(target))} ساعة/شهر</span>
       <button class="btn sm ghost" data-target="${s.id}">تعديل الهدف ✏️</button>
     </div>
-    ${(s.target_changes && s.target_changes[0]) ? `<div class="hint" style="font-size:.7rem;color:var(--muted)">آخر تعديل للهدف: ${iso(nf(s.target_changes[0].old) + ' → ' + nf(s.target_changes[0].new))} — ${esc(s.target_changes[0].by || '—')} · ${new Date(s.target_changes[0].at).toLocaleString('ar-EG', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'})}</div>` : ''}
+    ${(s.target_changes && s.target_changes[0]) ? `<div class="hint" style="font-size:.7rem;color:var(--muted)">آخر تعديل للهدف: ${iso(nf(s.target_changes[0].old) + ' → ' + nf(s.target_changes[0].new))} — ${esc(s.target_changes[0].by || '—')} · ${new Date(s.target_changes[0].at).toLocaleString((window.QC_LOC||'ar-EG'), {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'})}</div>` : ''}
     <div class="slots">
       <div class="slots-head"><span>🗓️ المواعيد الأسبوعية</span>
         <button class="btn sm ghost" data-addslot="${s.id}">＋ ميعاد</button></div>
@@ -184,7 +184,7 @@ function row(x) {
   return `<div class="card" style="padding:10px 13px;margin-bottom:8px">
     <div class="session-row" style="border:none;padding:0">
       <div><div class="who">${esc(x.student_name || '—')}</div>
-        <div class="when">${x.minutes} دقيقة · ${new Date(x.created_at).toLocaleString('ar-EG', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'})} · ${x.cycle_ended_at ? 'دورة سابقة' : 'الدورة الحالية'}</div></div>
+        <div class="when">${x.minutes} دقيقة · ${new Date(x.created_at).toLocaleString((window.QC_LOC||'ar-EG'), {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'})} · ${x.cycle_ended_at ? 'دورة سابقة' : 'الدورة الحالية'}</div></div>
       <button class="btn sm grey" data-undo="${x.id}">تراجع</button>
     </div></div>`;
 }
@@ -220,7 +220,7 @@ function logModal(studentId) {
 
 async function undo(id) {
   const x = (S.sessions || []).find(s => s.id === id) || {};
-  const when = x.created_at ? new Date(x.created_at).toLocaleString('ar-EG', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) : '—';
+  const when = x.created_at ? new Date(x.created_at).toLocaleString((window.QC_LOC||'ar-EG'), {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) : '—';
   modalOpen = true;
   $('#modalRoot').innerHTML = `<div class="modal-bg" id="mbg"><div class="modal">
     <h3>تراجع عن حلقة<button class="close" onclick="closeModal()">×</button></h3>
@@ -246,7 +246,7 @@ function targetModal(studentId) {
   modalOpen = true;
   const hist = (s.target_changes || []).map(c => `<div class="rowline" style="border:none;font-size:.78rem">
       <span>${iso(nf(c.old) + ' → ' + nf(c.new))} ساعة · ${esc(c.by || '—')}</span>
-      <span style="color:var(--muted)">${new Date(c.at).toLocaleString('ar-EG', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'})}</span></div>`).join('');
+      <span style="color:var(--muted)">${new Date(c.at).toLocaleString((window.QC_LOC||'ar-EG'), {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'})}</span></div>`).join('');
   $('#modalRoot').innerHTML = `<div class="modal-bg" id="mbg"><div class="modal">
     <h3>تعديل الهدف — ${esc(s.name)}<button class="close" onclick="closeModal()">×</button></h3>
     <div class="field"><label>عدد الساعات المستهدفة في الشهر</label>
