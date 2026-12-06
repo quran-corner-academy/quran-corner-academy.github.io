@@ -1,7 +1,7 @@
 /* ===== أكاديمية ركن القرآن — لوحة الإدارة ===== */
 const sb = supabase.createClient(QC.url, QC.key);
 const $ = s => document.querySelector(s);
-const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 let PIN = localStorage.getItem('qc_admin_pin') || sessionStorage.getItem('qc_admin_pin') || '';
 
@@ -94,7 +94,6 @@ async function start() {
   $('#app').classList.remove('hidden');
   { const h = document.getElementById('inAppHint'); if (h) h.remove(); }
   if (!(await loadState())) return;
-  registerDevice();
   render();
   subscribe();
   autoRate();
@@ -105,20 +104,6 @@ async function start() {
 }
 
 /* تحميل الحالة مع إعادة محاولة — أي مشكلة في الشبكة ما بتمسحش الجلسة أبداً */
-
-/* تسجيل الجهاز عشان إشعارات التطبيق (بيشتغل بس جوه تطبيق أندرويد) */
-function registerDevice() {
-  try {
-    if (!window.QCAndroid || typeof QCAndroid.token !== 'function') return;
-    const tk = QCAndroid.token();
-    if (!tk) return;
-    if (localStorage.getItem('qc_dev_reg') === tk) return;
-    rpc('device_register', {p_token: tk}).then(() => {
-      try { localStorage.setItem('qc_dev_reg', tk); } catch (e) {}
-    }).catch(() => {});
-  } catch (e) {}
-}
-
 async function loadState() {
   for (let i = 0; i < 4; i++) {
     try {
