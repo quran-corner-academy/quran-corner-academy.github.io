@@ -343,6 +343,7 @@ function render() {
     : TAB === 'schedule' ? viewSchedule()
     : TAB === 'pay' ? viewPay()
     : TAB === 'log' ? viewLog()
+    : TAB === 'reports' ? viewReports()
     : viewSettings();
   bindView();
 }
@@ -616,6 +617,12 @@ function viewSettings() {
 /* ---------- bind ---------- */
 function bindView() {
   document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { TAB = b.dataset.tab; render(); });
+
+  const rptSel = $('#rptMonth');
+  if (rptSel) rptSel.onchange = () => { RPT = null; loadReport(rptSel.value); };
+  const rptEx = $('#rptExcel'); if (rptEx) rptEx.onclick = exportReport;
+  const rptPr = $('#rptPrint'); if (rptPr) rptPr.onclick = printReport;
+  const rptRt = $('#rptRetry'); if (rptRt) rptRt.onclick = () => { RPT_ERROR = false; render(); };
 
   const add = $('#addStudent'); if (add) add.onclick = () => studentModal();
   const search = $('#stuSearch');
@@ -997,6 +1004,174 @@ async function doBackup() {
     toast('مش قادر أعمل النسخة — جرّب تاني', 'err');
   }
   if (btn) { btn.disabled = false; btn.textContent = old || 'نزّل نسخة احتياطية'; }
+}
+
+
+/* ---------- التقارير ---------- */
+let RPT = null, RPT_LOADING = false, RPT_MONTH = null, RPT_ERROR = false;
+
+async function loadReport(month) {
+  if (RPT_LOADING) return;
+  RPT_LOADING = true; RPT_ERROR = false;
+  try {
+    RPT = await rpc('admin_report', {p_pin: PIN, p_month: month || null});
+    RPT_MONTH = RPT.month;
+  } catch (e) {
+    RPT_ERROR = true;
+  }
+  RPT_LOADING = false;
+  if (TAB === 'reports') render();
+}
+
+const MONTH_NAMES = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+function monthLabel(m) {
+  const p = String(m || '').split('-');
+  return (MONTH_NAMES[Number(p[1]) - 1] || p[1] || m) + ' ' + (p[0] || '');
+}
+
+function viewReports() {
+  if (RPT_ERROR) {
+    return `<div class="card"><div class="empty">مش قادر أجيب التقرير — جرّب تاني</div>
+      <button class="btn block sm" id="rptRetry" style="margin-top:10px">إعادة المحاولة</button></div>`;
+  }
+  if (!RPT) {
+    if (!RPT_LOADING) loadReport(RPT_MONTH);
+    return '<div class="card"><div class="empty">بيتحمّل التقرير…</div></div>';
+  }
+  const s = RPT.summary;
+  const cur = v => (v === null || v === undefined) ? '—' : egp(v);
+  const months = (RPT.months || []).map(m =>
+    `<option value="${esc(m)}" ${m === RPT.month ? 'selected' : ''}>${monthLabel(m)}${m === RPT.month && RPT.is_current ? ' — الشهر الحالي' : ''}</option>`).join('');
+
+  const teacherRows = (RPT.teachers || []).map(t => `
+    <div class="rowline">
+      <span><b>${esc(t.name)}</b><br><span class="pill grey">${iso(nf(t.sessions))} حلقة · ${iso(nf(t.hours))} ساعة</span></span>
+      <span style="text-align:left">
+        <b>${egp(t.due)}</b><br>
+        ${t.settled
+          ? `<span class="pill gold">اتصفّى ${egp(t.settled_amount)}</span>`
+          : `<span class="pill red">لسه ما اتصفّاش</span>`}
+      </span>
+    </div>`).join('');
+  const totalDue = (RPT.teachers || []).reduce((x, t) => x + Number(t.due || 0), 0);
+
+  const unpaid = (RPT.students || []).filter(x => !x.paid);
+  const paidRows = (RPT.students || []).map(x => `
+    <div class="rowline">
+      <span>${esc(x.name)}<br><span class="pill grey">${esc(x.teacher || '—')}</span></span>
+      <span style="text-align:left">${money(x.fee, x.currency)}<br>
+        ${x.paid
+          ? `<span class="pill">دفعت ${iso(fmtDT(x.paid_at))}</span>`
+          : '<span class="pill red">لم تدفع</span>'}</span>
+    </div>`).join('');
+
+  const payRows = (RPT.payments || []).map(p => `
+    <div class="rowline" style="font-size:.8rem">
+      <span>${esc(p.student)}</span>
+      <span style="text-align:left">${p.paid ? '✅' : '↩️'} ${money(p.amount, p.currency)}<br><span style="color:var(--muted);font-size:.7rem">${iso(fmtDT(p.at))}</span></span>
+    </div>`).join('');
+
+  return `
+  <div class="card">
+    <div class="section-title" style="margin-top:0">🧾 تقرير الشهر</div>
+    <div class="field"><label>اختار الشهر</label><select id="rptMonth">${months}</select></div>
+    <div style="display:flex;gap:8px;margin-top:10px">
+      <button class="btn sm ghost" id="rptExcel" style="flex:1">تصدير Excel</button>
+      <button class="btn sm ghost" id="rptPrint" style="flex:1">طباعة / PDF</button>
+    </div>
+  </div>
+
+  ${RPT.partial ? `<div class="banner">⚠️ الشهر ده قديم ومفيش له أرشيف محفوظ — الحلقات والساعات والمستحقات دقيقة، لكن المدفوعات مش متسجلة ليه.</div>` : ''}
+
+  <div class="section-title">ملخص الشهر — ${monthLabel(RPT.month)}</div>
+  <div class="grid2">
+    <div class="stat green"><span class="label">💵 المُحصّل</span><span class="value">${cur(s.income_egp)}</span><span class="hint">${iso(nf(s.paid_count))} طالبة دفعت</span></div>
+    <div class="stat"><span class="label">📈 المتوقع</span><span class="value">${cur(s.expected_egp)}</span><span class="hint">${iso(nf(s.students_total))} طالبة نشطة</span></div>
+    <div class="stat red"><span class="label">⏳ المتأخر</span><span class="value">${cur(s.unpaid_egp)}</span><span class="hint">${iso(nf(s.unpaid_count))} طالبة</span></div>
+    <div class="stat gold"><span class="label">👩‍🏫 مستحقات المعلمات</span><span class="value">${cur(s.teacher_pay)}</span><span class="hint">${iso(nf(s.hours))} ساعة × ${iso(nf(s.rate))}</span></div>
+    <div class="stat"><span class="label">🤝 حصة الشريك</span><span class="value">${cur(s.hr_share)}</span><span class="hint">${nf(S.settings.hr_pct)}% من الربح</span></div>
+    <div class="stat ${Number(s.net) >= 0 ? 'green' : 'red'}"><span class="label">🏦 الصافي</span><span class="value">${cur(s.net)}</span><span class="hint">بعد المعلمات والشريك</span></div>
+  </div>
+
+  <div class="section-title">👩‍🏫 حساب المعلمات</div>
+  <div class="card">
+    ${teacherRows || '<div class="empty">مفيش معلمات</div>'}
+    <div class="rowline" style="border-top:1px solid var(--line);margin-top:6px;padding-top:8px">
+      <b>الإجمالي</b><b>${egp(totalDue)}</b>
+    </div>
+  </div>
+
+  <div class="section-title">💳 مدفوعات أولياء الأمور</div>
+  <div class="card">
+    ${RPT.is_current
+      ? (paidRows || '<div class="empty">مفيش طالبات نشطة</div>')
+      : `<div class="empty">تفصيل الطالبات متسجل من الشهر ده وطالع. الشهور القديمة فيها الإجماليات بس.</div>`}
+    ${unpaid.length && RPT.is_current ? `<div class="hint" style="margin-top:8px;color:#b3261e;font-weight:700">متأخرين: ${unpaid.map(x => esc(x.name)).join('، ')}</div>` : ''}
+  </div>
+
+  <div class="section-title">🧾 سجل الحركات</div>
+  <div class="card">
+    ${payRows || '<div class="empty">مفيش حركات دفع متسجلة الشهر ده</div>'}
+  </div>
+  `;
+}
+
+function reportHTML() {
+  if (!RPT) return '';
+  const s = RPT.summary;
+  const t = (RPT.teachers || []).map(x => `<tr><td>${esc(x.name)}</td><td>${nf(x.sessions)}</td><td>${nf(x.hours)}</td><td>${nf(x.due)}</td><td>${x.settled ? 'اتصفّى' : 'لسه'}</td><td>${x.settled_amount != null ? nf(x.settled_amount) : ''}</td></tr>`).join('');
+  const st = (RPT.students || []).map(x => `<tr><td>${esc(x.name)}</td><td>${esc(x.teacher || '')}</td><td>${nf(x.fee)} ${curSign(x.currency)}</td><td>${nf(x.fee_egp)}</td><td>${x.paid ? 'دفعت' : 'لم تدفع'}</td><td>${x.paid ? fmtDT(x.paid_at) : ''}</td></tr>`).join('');
+  const pay = (RPT.payments || []).map(p => `<tr><td>${esc(p.student)}</td><td>${nf(p.amount)} ${curSign(p.currency)}</td><td>${nf(p.amount_egp)}</td><td>${p.paid ? 'دفع' : 'تراجع'}</td><td>${fmtDT(p.at)}</td></tr>`).join('');
+  return `
+  <h2>تقرير ${monthLabel(RPT.month)} — أكاديمية ركن القرآن</h2>
+  <table border="1" cellspacing="0" cellpadding="6">
+    <tr><th colspan="2">ملخص الشهر</th></tr>
+    <tr><td>المُحصّل (ج.م)</td><td>${nf(s.income_egp)}</td></tr>
+    <tr><td>المتوقع (ج.م)</td><td>${nf(s.expected_egp)}</td></tr>
+    <tr><td>المتأخر (ج.م)</td><td>${nf(s.unpaid_egp)}</td></tr>
+    <tr><td>مستحقات المعلمات (ج.م)</td><td>${nf(s.teacher_pay)}</td></tr>
+    <tr><td>حصة الشريك (ج.م)</td><td>${nf(s.hr_share)}</td></tr>
+    <tr><td>الصافي (ج.م)</td><td>${nf(s.net)}</td></tr>
+    <tr><td>عدد الحلقات</td><td>${nf(s.sessions)}</td></tr>
+    <tr><td>عدد الساعات</td><td>${nf(s.hours)}</td></tr>
+  </table>
+  <br>
+  <table border="1" cellspacing="0" cellpadding="6">
+    <tr><th colspan="6">حساب المعلمات</th></tr>
+    <tr><th>المعلمة</th><th>حلقات</th><th>ساعات</th><th>المستحق</th><th>الحالة</th><th>المدفوع</th></tr>
+    ${t}
+  </table>
+  <br>
+  ${RPT.is_current ? `<table border="1" cellspacing="0" cellpadding="6">
+    <tr><th colspan="6">مدفوعات أولياء الأمور</th></tr>
+    <tr><th>الطالبة</th><th>المعلمة</th><th>الاشتراك</th><th>بالجنيه</th><th>الحالة</th><th>التاريخ</th></tr>
+    ${st}
+  </table><br>` : ''}
+  <table border="1" cellspacing="0" cellpadding="6">
+    <tr><th colspan="5">سجل الحركات</th></tr>
+    <tr><th>الطالبة</th><th>المبلغ</th><th>بالجنيه</th><th>النوع</th><th>التاريخ</th></tr>
+    ${pay || '<tr><td colspan="5">مفيش حركات</td></tr>'}
+  </table>`;
+}
+
+function exportReport() {
+  if (!RPT) return;
+  const html = `<html dir="rtl"><head><meta charset="utf-8"></head><body>${reportHTML()}</body></html>`;
+  const blob = new Blob(['\ufeff', html], {type: 'application/vnd.ms-excel;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'تقرير-' + RPT.month + '.xls';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast('الملف بينزل في مجلد التنزيلات');
+}
+
+function printReport() {
+  if (!RPT) return;
+  let box = document.getElementById('printBox');
+  if (!box) { box = document.createElement('div'); box.id = 'printBox'; document.body.appendChild(box); }
+  box.innerHTML = reportHTML();
+  window.print();
 }
 
 /* ---------- init ---------- */
