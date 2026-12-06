@@ -337,7 +337,20 @@ $('#pin').addEventListener('keydown', e => { if (e.key === 'Enter') login(); });
 $('#logoutBtn').onclick = () => { clearLogin(); location.reload(); };
 
 if (NAME && PIN) {
-  rpc('teacher_state', {p_name: NAME, p_pin: PIN}).then(r => {
-    if (r && r.ok) { S = r; start(); }
-  }).catch(() => {});
+  (async () => {
+    for (let i = 0; i < 4; i++) {
+      try {
+        const r = await rpc('teacher_state', {p_name: NAME, p_pin: PIN});
+        if (r && r.ok) { S = r; start(); return; }
+        clearLogin(); return;            // الاسم أو الكود اتغيّر
+      } catch (e) {
+        const msg = String((e && (e.message || e.error_description)) || e);
+        if (/unauthorized|invalid|jwt/i.test(msg)) { clearLogin(); return; }
+        if (i < 3) await new Promise(x => setTimeout(x, 900 * (i + 1)));
+      }
+    }
+    // مشكلة نت: بنسيب الدخول ونملا البيانات عشان تدوس دخول بس
+    const n = $('#nameInput'); if (n) n.value = NAME;
+    showErr('مش قادر أوصل للسيرفر — جرّبي تاني بعد شوية');
+  })();
 }
