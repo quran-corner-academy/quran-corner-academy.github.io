@@ -377,18 +377,7 @@
     "الملف بينزل في مجلد التنزيلات": "The file goes to your Downloads folder",
     "لسه مفيش حلقات متسجلة الشهر ده": "No lessons logged this month yet",
     "لوحة المعلمات على رابط منفصل": "The teacher portal is on a separate link",
-    "طالب": "student",
-    "دولار $": "USD $",
-    "إسترليني £": "GBP £",
-    "جنيه مصري EGP": "Egyptian pound (EGP)",
-    "جنيه مصري": "Egyptian pound",
-    "دفع": "Pay",
-    "إجمالي": "Total",
-    "بدون معلمة": "No teacher",
-    "بدون": "no",
     "لسه محدش دفع": "Nobody has paid yet",
-    "🔗 جروب واتساب ✅": "🔗 WhatsApp group ✅",
-    "لسه مسجلتيش حلقة": "You haven't logged a lesson yet",
     "متأخرين": "Overdue",
     "الدولار → جنيه": "USD → EGP",
     "الإسترليني → جنيه": "GBP → EGP",
@@ -507,7 +496,6 @@
     [/^(.+?) متوقفة$/, '$1 paused'],
     [/^(.+?) ميعاد متكرر كل أسبوع$/, '$1 weekly recurring slots'],
     [/^(.+?) من (.+?) طالبة$/, '$1 of $2 students'],
-    [/^إجمالي الدفع بسعر اليوم: (.+?)$/, "Total due at today's rate: $1"],
     [/^(.*?) — الشهر الحالي$/, '$1 — current month'],
     [/^اتصفّر (.+?)×$/, 'Reset $1×'],
     [/^اتصفّرت (.+?) بواسطة (.+?)$/, 'Reset $1 by $2'],
@@ -561,20 +549,16 @@
   }
 
   function translate(text) {
-    var flat = text.replace(STRIP, '').replace(/\s+/g, ' ');
-    var lead = flat.match(/^\s*/)[0], tailSpace = flat.match(/\s*$/)[0];
-    var clean = flat.trim();
+    var clean = text.replace(STRIP, '').replace(/\s+/g, ' ').trim();
     if (!clean) return null;
     var trail = '';
     var mEnd = clean.match(/[.:\u060c]+$/);
     if (mEnd) { trail = mEnd[0]; clean = clean.slice(0, -trail.length).trim(); }
     var out = tr1(clean);
-    if (AR.test(out)) out = segFix(out);
     if (AR.test(out)) out = tokenFix(out);
+    if (AR.test(out)) out = segFix(out);
     if (out === clean) return null;
-    if (trail && out.slice(-trail.length) === trail) out = out;
-    else out = out + trail;
-    return lead + out + tailSpace;
+    return out + trail;
   }
 
   var SKIP = { SCRIPT: 1, STYLE: 1, TEXTAREA: 1, NOSCRIPT: 1, CODE: 1, PRE: 1 };
