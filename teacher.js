@@ -109,6 +109,7 @@ function render() {
   document.querySelectorAll('[data-editslot]').forEach(b => b.onclick = () => slotModal(b.dataset.stu, b.dataset.editslot));
   document.querySelectorAll('[data-delslot]').forEach(b => b.onclick = () => delSlotModal(b.dataset.delslot, b.dataset.stu));
   document.querySelectorAll('[data-reset]').forEach(b => b.onclick = () => resetModal(b.dataset.reset));
+  document.querySelectorAll('[data-target]').forEach(b => b.onclick = () => targetModal(b.dataset.target));
 }
 
 function card(s) {
@@ -131,6 +132,11 @@ function card(s) {
       <span class="pill grey">الشهر ${iso(nf(s.month_hours || 0) + ' ساعة')} · ${iso(s.month_sessions || 0)} حلقة</span>
       ${Number(s.resets_count) ? `<span class="pill grey">اتصفّر ${iso(s.resets_count)}×</span>` : ''}
     </div>
+    <div class="cycle-line" style="margin-top:2px">
+      <span class="pill grey">الهدف ${iso(nf(target))} ساعة/شهر</span>
+      <button class="btn sm ghost" data-target="${s.id}">تعديل الهدف ✏️</button>
+    </div>
+    ${(s.target_changes && s.target_changes[0]) ? `<div class="hint" style="font-size:.7rem;color:var(--muted)">آخر تعديل للهدف: ${iso(nf(s.target_changes[0].old) + ' → ' + nf(s.target_changes[0].new))} — ${esc(s.target_changes[0].by || '—')} · ${new Date(s.target_changes[0].at).toLocaleString('ar-EG', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'})}</div>` : ''}
     <div class="slots">
       <div class="slots-head"><span>🗓️ المواعيد الأسبوعية</span>
         <button class="btn sm ghost" data-addslot="${s.id}">＋ ميعاد</button></div>
@@ -191,6 +197,35 @@ async function undo(id) {
     const r = await rpc('teacher_delete_session', {p_name: NAME, p_pin: PIN, p_session: id});
     if (r && r.ok) { S = r; render(); toast('تم التراجع عن الحلقة'); }
   } catch (e) { toast('مش قادر', 'err'); }
+}
+
+/* ---------- تعديل الهدف ---------- */
+function targetModal(studentId) {
+  const s = S.students.find(x => x.id === studentId);
+  if (!s) return;
+  modalOpen = true;
+  const hist = (s.target_changes || []).map(c => `<div class="rowline" style="border:none;font-size:.78rem">
+      <span>${iso(nf(c.old) + ' → ' + nf(c.new))} ساعة · ${esc(c.by || '—')}</span>
+      <span style="color:var(--muted)">${new Date(c.at).toLocaleString('ar-EG', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'})}</span></div>`).join('');
+  $('#modalRoot').innerHTML = `<div class="modal-bg" id="mbg"><div class="modal">
+    <h3>تعديل الهدف — ${esc(s.name)}<button class="close" onclick="closeModal()">×</button></h3>
+    <div class="field"><label>عدد الساعات المستهدفة في الشهر</label>
+      <input id="tgHours" type="number" step="0.5" min="0.5" value="${s.monthly_hours}"></div>
+    <p class="note">لو الطالبة زوّدت حلقات أو غيّرت مواعيدها، عدّلي الرقم هنا. الإدارة بتشوف التعديل ومين عمله.</p>
+    ${hist ? `<div class="card" style="background:var(--beige);border:none;margin-top:12px"><div class="section-title" style="margin:0 0 6px">آخر التعديلات</div>${hist}</div>` : ''}
+    <div class="inline" style="margin-top:14px"><button class="btn grey" onclick="closeModal()">إلغاء</button>
+    <button class="btn" id="tgSave">حفظ الهدف</button></div>
+  </div></div>`;
+  $('#mbg').addEventListener('click', e => { if (e.target.id === 'mbg') closeModal(); });
+  $('#tgSave').onclick = async () => {
+    const v = Number($('#tgHours').value);
+    if (!v || v <= 0) return toast('اكتبي عدد ساعات صحيح', 'err');
+    try {
+      const r = await rpc('teacher_set_target', {p_name: NAME, p_pin: PIN, p_student: studentId, p_hours: v});
+      if (r && r.ok) { S = r; closeModal(); render(); toast('تم تعديل الهدف ✅', 'gold'); }
+      else toast('مش قادر أعدّل — جرّبي تاني', 'err');
+    } catch (e) { toast('حصل خطأ', 'err'); }
+  };
 }
 
 /* ---------- تصفير العداد ---------- */
