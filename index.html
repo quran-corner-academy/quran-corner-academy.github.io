@@ -5,47 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#064e3b">
 <title>أكاديمية ركن القرآن — لوحة الإدارة</title>
-<script>
-/* تشخيص على الشاشة: أي خطأ جافاسكريبت أو صفحة فاضية بيظهر سببها هنا */
-window.__qcDiag = function (m) {
-  try {
-    var d = document.getElementById('qcDiag');
-    if (!d) {
-      d = document.createElement('div');
-      d.id = 'qcDiag';
-      d.style.cssText = 'position:fixed;bottom:0;left:0;right:0;z-index:99999;background:#7f1d1d;color:#fff;' +
-        'font:11px/1.5 monospace;padding:8px 10px;max-height:38vh;overflow:auto;direction:ltr;text-align:left;white-space:pre-wrap';
-      (document.body || document.documentElement).appendChild(d);
-    }
-    d.textContent = (d.textContent ? d.textContent + '\n' : '') + m;
-  } catch (e) {}
-};
-window.addEventListener('error', function (e) {
-  var f = (e.filename || '').split('/').pop();
-  window.__qcDiag('ERR: ' + (e.message || 'error') + ' @' + f + ':' + (e.lineno || ''));
-});
-window.addEventListener('unhandledrejection', function (e) {
-  var r = e.reason;
-  window.__qcDiag('REJ: ' + ((r && (r.message || r.error_description || r.details)) || r));
-});
-setTimeout(function () {
-  try {
-    var v = document.getElementById('view');
-    if (v && !String(v.innerHTML).trim()) {
-      window.__qcDiag('EMPTY@12s | supabase=' + (typeof window.supabase) +
-        ' | pin=' + (function () { try { return !!localStorage.getItem('qc_admin_pin'); } catch (err) { return 'THROWS'; } })() +
-        ' | cookies=' + navigator.cookieEnabled +
-        ' | sw=' + ('serviceWorker' in navigator) +
-        ' | notif=' + (typeof Notification));
-    }
-  } catch (e) {}
-}, 12000);
-</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/app.css?v=24">
-<script src="/i18n.js?v=8"></script>
+<script src="/i18n.js?v=4"></script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
@@ -70,23 +34,6 @@ window.qcKillSplash = function () {
 };
 window.addEventListener('load', function () { setTimeout(window.qcKillSplash, 800); });
 setTimeout(window.qcKillSplash, 3000);
-</script>
-<script>
-/* امسح أي كاش قديم وحدّث الـservice worker من غير ما نلغي الإشعارات */
-(function () {
-  try {
-    if (window.caches && caches.keys) caches.keys().then(function (ks) {
-      ks.forEach(function (k) { try { caches.delete(k); } catch (e) {} });
-    });
-  } catch (e) {}
-  try {
-    if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
-      navigator.serviceWorker.getRegistrations().then(function (rs) {
-        rs.forEach(function (r) { try { r.update(); } catch (e) {} });
-      });
-    }
-  } catch (e) {}
-})();
 </script>
 <div id="splash">
   <img class="logo-full" src="/logo-full.png" alt="أكاديمية ركن القرآن">
@@ -158,7 +105,7 @@ setTimeout(window.qcKillSplash, 3000);
 <div id="toastRoot"></div>
 
 <script src="/supabase.js?v=2"></script>
-<script src="/config.js?v=25"></script>
-<script src="/admin.js?v=27"></script>
+<script src="/config.js?v=24"></script>
+<script src="/admin.js?v=24"></script>
 </body>
 </html>
