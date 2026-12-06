@@ -22,6 +22,7 @@ const curSign = c => c === 'USD' ? '$' : c === 'GBP' ? '£' : 'ج.م';
 /* كل تواريخ "النهاردة" والحدود الشهرية بتتحسب بتوقيت القاهرة، مش بتوقيت السيرفر ولا توقيت الجهاز */
 const cairoDate = (d = new Date()) => new Intl.DateTimeFormat('en-CA', {timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit'}).format(d);
 const cairoWeekday = (d = new Date()) => new Date(cairoDate(d) + 'T12:00:00').getDay();
+const fmtDT = d => d ? new Date(d).toLocaleString('ar-EG', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) : '—';
 
 function toEGP(fee, cur) {
   const usd = Number(S.settings.usd_egp), gbp = Number(S.settings.gbp_egp);
@@ -377,6 +378,16 @@ function viewSettings() {
     <p class="note" id="bkNote" style="display:none;margin-top:8px"></p>
   </div>
 
+  <div class="card">
+    <div class="section-title" style="margin-top:0">🗑️ آخر الحذف</div>
+    <p class="note">كل حذف بيتسجل هنا ببياناته ومين عمله، وينفع يترجع لو اتحذف بالغلط.</p>
+    ${(S.deletions && S.deletions.length) ? S.deletions.slice(0, 15).map(d => `<div class="rowline" style="align-items:flex-start;gap:8px">
+      <span style="flex:1"><b style="font-size:.82rem">${d.restored_at ? '↩️' : '🗑️'} ${esc(d.label)}</b><br>
+      <span style="font-size:.7rem;color:var(--muted)">${esc(d.by)} · ${fmtDT(d.at)}${d.restored_at ? ' · رجع ' + fmtDT(d.restored_at) : ''}</span></span>
+      ${d.restored_at ? '' : `<button class="btn sm ghost" data-undo-del="${d.id}">رجّع</button>`}
+    </div>`).join('') : '<div class="empty">مفيش حذف متسجل</div>'}
+  </div>
+
   <div class="section-title">الأرشيف</div>
   ${S.archives.map(a => `<div class="arch-card">
       <div class="student-top"><b>${esc(a.month_label)}</b><span class="amount">${egp(a.payload.collected_egp)}</span></div>
@@ -405,6 +416,7 @@ function bindView() {
   document.querySelectorAll('[data-remind]').forEach(b => b.onclick = () => remind(b.dataset.remind));
   document.querySelectorAll('[data-slip]').forEach(b => b.onclick = () => slip(b.dataset.slip));
   document.querySelectorAll('[data-tpin]').forEach(b => b.onclick = () => teacherPinModal(b.dataset.tpin));
+  document.querySelectorAll('[data-undo-del]').forEach(b => b.onclick = () => undoDelete(b.dataset.undoDel));
   document.querySelectorAll('[data-settle]').forEach(b => b.onclick = () => settleModal(b.dataset.settle));
   document.querySelectorAll('[data-unsettle]').forEach(b => b.onclick = () => unsettleModal(b.dataset.unsettle));
   document.querySelectorAll('[data-del-session]').forEach(b => b.onclick = () => delSession(b.dataset.delSession));
@@ -497,9 +509,11 @@ function studentModal(id) {
 
 async function delStudent(id) {
   const s = S.students.find(x => x.id === id);
+  const sess = Number(s.total_sessions || 0), hrs = Number(s.total_hours || 0);
+  const slots = (s.slots || []).length;
   openModal(`<h3>حذف طالبة<button class="close" onclick="closeModal()">×</button></h3>
-    <p>هتحذف <b>${esc(s.name)}</b> — ومعاها ${iso(s.month_sessions || 0)} حلقة متسجلة ليها، وكل دوراتها ومواعيدها.</p>
-    <p class="note">الحذف نهائي ومفيش رجوع. لو عايزة توقف بس، غيّر حالتها لـ«متوقف» بدل الحذف.</p>
+    <p>هتحذف <b>${esc(s.name)}</b> — ومعاها <b>${iso(nf(sess))}</b> حلقة متسجلة ليها من أول ما بدأت (${iso(nf(hrs))} ساعة)، وكل دوراتها${slots ? ' و' + iso(nf(slots)) + ' ميعاد' : ''}.</p>
+    <p class="note">الحذف بيتسجل في «آخر الحذف» في الإعدادات وينفع يترجع. لو عايز توقف بس، غيّر حالتها لـ«متوقف» بدل الحذف.</p>
     <div class="inline" style="margin-top:14px"><button class="btn grey" onclick="closeModal()">إلغاء</button>
     <button class="btn red" id="yesDel">احذف الطالبة</button></div>`);
   $('#yesDel').onclick = async () => {
@@ -602,7 +616,7 @@ function delSession(id) {
   const when = x.session_date ? new Date(x.session_date).toLocaleDateString('ar-EG', {day: '2-digit', month: '2-digit'}) : '—';
   openModal(`<h3>حذف حلقة<button class="close" onclick="closeModal()">×</button></h3>
     <p>هتحذف حلقة <b>${esc(x.student_name || '—')}</b> — ${iso(x.minutes || '—')} دقيقة — ${iso(when)}؟</p>
-    <p class="note">هتتشال من السجل ومن حساب الشهر ومن مستحقات المعلمة. مفيش رجوع بعد التأكيد.</p>
+    <p class="note">هتتشال من السجل ومن حساب الشهر ومن مستحقات المعلمة. الحذف بيتسجل في «آخر الحذف» في الإعدادات وينفع يترجع.</p>
     <div class="inline" style="margin-top:14px"><button class="btn grey" onclick="closeModal()">إلغاء</button>
     <button class="btn red" id="yesDelSess">احذف الحلقة</button></div>`);
   $('#yesDelSess').onclick = async () => {
@@ -693,6 +707,21 @@ function delSlot(id) {
       await rpc('admin_delete_slot', {p_pin: PIN, p_slot: id});
       closeModal(); toast('تم حذف الميعاد'); refresh();
     } catch (e) { toast('مش قادر أحذف', 'err'); }
+  };
+}
+
+function undoDelete(id) {
+  const d = (S.deletions || []).find(x => x.id === id) || {};
+  openModal(`<h3>ترجيع حذف<button class="close" onclick="closeModal()">×</button></h3>
+    <p>هيرجع: <b>${esc(d.label || '—')}</b></p>
+    <p class="note">البيانات المحفوظة وقت الحذف هترجع زي ما كانت (${esc(d.by || '')} · ${fmtDT(d.at)}).</p>
+    <div class="inline" style="margin-top:14px"><button class="btn grey" onclick="closeModal()">إلغاء</button>
+    <button class="btn green" id="yesUndoDel">رجّعه</button></div>`);
+  $('#yesUndoDel').onclick = async () => {
+    try {
+      await rpc('admin_undo_delete', {p_pin: PIN, p_id: id});
+      closeModal(); toast('رجعت تاني ✅'); refresh();
+    } catch (e) { toast('مش قادر أرجّعها', 'err'); }
   };
 }
 
