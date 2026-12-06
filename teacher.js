@@ -81,8 +81,9 @@ async function refresh() {
 }
 
 function totals() {
-  const hours = S.students.reduce((a, s) => a + Number(s.completed_hours), 0);
-  const sessions = S.students.reduce((a, s) => a + Number(s.completed_sessions), 0);
+  // pay always counts the sessions actually logged this month, never the cycle counter
+  const hours = S.students.reduce((a, s) => a + Number(s.month_hours || 0), 0);
+  const sessions = S.students.reduce((a, s) => a + Number(s.month_sessions || 0), 0);
   const target = S.students.reduce((a, s) => a + Number(s.monthly_hours), 0);
   return {hours, sessions, target, pay: hours * Number(S.teacher_rate)};
 }
@@ -90,7 +91,7 @@ function totals() {
 function render() {
   $('#hName').textContent = NAME;
   const t = totals();
-  $('#hMonth').textContent = `ساعاتك: ${nf(t.hours)} · مستحقاتك: ${egp(t.pay)}`;
+  $('#hMonth').textContent = `ساعات الشهر: ${nf(t.hours)} · مستحقاتك: ${egp(t.pay)}`;
   $('#view').innerHTML = `
     <div class="grid2" style="margin-bottom:6px">
       <div class="stat green"><span class="label">✅ ساعات مكتملة</span><span class="value">${nf(t.hours)}</span><span class="hint">${t.sessions} حلقة الشهر ده</span></div>
@@ -107,6 +108,7 @@ function render() {
   document.querySelectorAll('[data-addslot]').forEach(b => b.onclick = () => slotModal(b.dataset.addslot));
   document.querySelectorAll('[data-editslot]').forEach(b => b.onclick = () => slotModal(b.dataset.stu, b.dataset.editslot));
   document.querySelectorAll('[data-delslot]').forEach(b => b.onclick = () => delSlotModal(b.dataset.delslot, b.dataset.stu));
+  document.querySelectorAll('[data-reset]').forEach(b => b.onclick = () => resetModal(b.dataset.reset));
 }
 
 function card(s) {
@@ -124,6 +126,11 @@ function card(s) {
         <div style="font-size:.7rem;color:var(--muted)">من ${nf(target)}</div></div>
     </div>
     <div class="progress ${reached ? 'done' : ''}"><i style="width:${pct}%"></i></div>
+    <div class="cycle-line">
+      <span class="pill ${reached ? 'gold' : ''}">الدورة الحالية ${iso(nf(done) + ' / ' + nf(target))}</span>
+      <span class="pill grey">الشهر ${iso(nf(s.month_hours || 0) + ' ساعة')} · ${iso(s.month_sessions || 0)} حلقة</span>
+      ${Number(s.resets_count) ? `<span class="pill grey">اتصفّر ${iso(s.resets_count)}×</span>` : ''}
+    </div>
     <div class="slots">
       <div class="slots-head"><span>🗓️ المواعيد الأسبوعية</span>
         <button class="btn sm ghost" data-addslot="${s.id}">＋ ميعاد</button></div>
@@ -137,6 +144,7 @@ function card(s) {
         : '<div class="slot-empty">مفيش مواعيد محددة لسه — اضغطي «＋ ميعاد»</div>'}
     </div>
     <button class="log-btn" data-log="${s.id}">تسجيل إتمام حلقة ✅</button>
+    ${Number(s.completed_sessions) ? `<button class="btn block sm grey" data-reset="${s.id}" style="margin-top:8px">تصفير العداد ↺ (دورة جديدة)</button>` : ''}
   </div>`;
 }
 
@@ -144,7 +152,7 @@ function row(x) {
   return `<div class="card" style="padding:10px 13px;margin-bottom:8px">
     <div class="session-row" style="border:none;padding:0">
       <div><div class="who">${esc(x.student_name || '—')}</div>
-        <div class="when">${x.minutes} دقيقة · ${new Date(x.created_at).toLocaleString('ar-EG', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'})}</div></div>
+        <div class="when">${x.minutes} دقيقة · ${new Date(x.created_at).toLocaleString('ar-EG', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'})} · ${x.cycle_ended_at ? 'دورة سابقة' : 'الدورة الحالية'}</div></div>
       <button class="btn sm grey" data-undo="${x.id}">تراجع</button>
     </div></div>`;
 }
@@ -183,6 +191,32 @@ async function undo(id) {
     const r = await rpc('teacher_delete_session', {p_name: NAME, p_pin: PIN, p_session: id});
     if (r && r.ok) { S = r; render(); toast('تم التراجع عن الحلقة'); }
   } catch (e) { toast('مش قادر', 'err'); }
+}
+
+/* ---------- تصفير العداد ---------- */
+function resetModal(studentId) {
+  const s = S.students.find(x => x.id === studentId);
+  if (!s) return;
+  modalOpen = true;
+  $('#modalRoot').innerHTML = `<div class="modal-bg" id="mbg"><div class="modal">
+    <h3>تصفير العداد — ${esc(s.name)}<button class="close" onclick="closeModal()">×</button></h3>
+    <p>هيبدأ دورة جديدة من صفر للطالبة دي.</p>
+    <div class="card" style="background:var(--green-light);border:none;margin:12px 0">
+      <div class="rowline" style="border:none"><span>الدورة الحالية</span><b>${iso(nf(s.completed_hours) + ' / ' + nf(s.monthly_hours))}</b></div>
+      <div class="rowline" style="border:none"><span>حلقات الشهر</span><b>${iso(s.month_sessions || 0)}</b></div>
+    </div>
+    <p class="note">الحلقات القديمة مش هتتحذف: هتفضل في السجل بتاريخها، وهتفضل محسوبة في مستحقاتك وفي حساب الشهر.</p>
+    <div class="inline" style="margin-top:14px"><button class="btn grey" onclick="closeModal()">إلغاء</button>
+    <button class="btn gold" id="yesReset">تصفير وبدء دورة</button></div>
+  </div></div>`;
+  $('#mbg').addEventListener('click', e => { if (e.target.id === 'mbg') closeModal(); });
+  $('#yesReset').onclick = async () => {
+    try {
+      const r = await rpc('teacher_reset_cycle', {p_name: NAME, p_pin: PIN, p_student: studentId});
+      if (r && r.ok) { S = r; closeModal(); render(); toast('تم التصفير — بدأت دورة جديدة ✅', 'gold'); }
+      else toast('مش قادر أصفّر — جرّبي تاني', 'err');
+    } catch (e) { toast('حصل خطأ', 'err'); }
+  };
 }
 
 /* ---------- المواعيد ---------- */
