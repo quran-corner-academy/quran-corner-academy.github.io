@@ -91,12 +91,7 @@ function logout() {
 async function start() {
   $('#lock').classList.add('hidden');
   $('#app').classList.remove('hidden');
-  try {
-    S = await rpc('admin_state', {p_pin: PIN});
-  } catch (e) {
-    clearPin();
-    location.reload(); return;
-  }
+  if (!(await loadState())) return;
   render();
   subscribe();
   autoRate();
@@ -104,6 +99,39 @@ async function start() {
   setupPush();
   startPolling();
 }
+
+/* تحميل الحالة مع إعادة محاولة — أي مشكلة في الشبكة ما بتمسحش الجلسة أبداً */
+async function loadState() {
+  for (let i = 0; i < 4; i++) {
+    try {
+      S = await rpc('admin_state', {p_pin: PIN});
+      hideOffline();
+      return true;
+    } catch (e) {
+      const msg = String((e && (e.message || e.error_description || e.details)) || e);
+      if (/unauthorized|invalid|jwt/i.test(msg)) {   // الرقم اتغيّر فعلاً — نسأله من جديد
+        clearPin(); location.reload(); return false;
+      }
+      if (i < 3) await new Promise(r => setTimeout(r, 900 * (i + 1)));
+    }
+  }
+  showOffline();
+  return false;
+}
+
+function showOffline() {
+  const old = $('#offlineBar');
+  if (old) { old.classList.remove('hidden'); return; }
+  const d = document.createElement('div');
+  d.id = 'offlineBar';
+  d.className = 'banner red';
+  d.style.cssText = 'position:sticky;top:0;z-index:70;margin:8px 12px;display:flex;gap:8px;align-items:center;justify-content:space-between';
+  d.innerHTML = '<span>مش قادر أوصل للسيرفر — النت فصل؟</span><button class="btn sm" id="retryLoad">إعادة المحاولة</button>';
+  const app = $('#app'); if (app) app.prepend(d);
+  const btn = $('#retryLoad');
+  if (btn) btn.onclick = async () => { d.classList.add('hidden'); if (await loadState()) render(); };
+}
+function hideOffline() { const b = $('#offlineBar'); if (b) b.classList.add('hidden'); }
 function subscribe() {
   if (channel) return;
   channel = sb.channel('admin-signals')
@@ -131,9 +159,14 @@ async function refresh() {
   if (modalOpen) { pending = true; return; }
   try {
     S = await rpc('admin_state', {p_pin: PIN});
+    hideOffline();
     render();
     loadNotifications(true);
-  } catch (e) { /* ignore transient */ }
+  } catch (e) {
+    const msg = String((e && (e.message || e.error_description)) || e);
+    if (/unauthorized|invalid|jwt/i.test(msg)) { clearPin(); location.reload(); }
+    else showOffline();   /* مشكلة نت — نسيب الجلسة زي ما هي */
+  }
 }
 
 /* ---------- إشعارات المعلمات ---------- */
