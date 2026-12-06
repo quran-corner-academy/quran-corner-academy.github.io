@@ -218,11 +218,11 @@ async function setupPush() {
       pushState = (isIOS() && !isStandalone()) ? 'ios-install' : 'unsupported';
       return renderPushCard();
     }
-    const reg = await navigator.serviceWorker.register('/sw.js', {scope: '/'});
-    await navigator.serviceWorker.ready;
     if (Notification.permission === 'default') {
       try { await Notification.requestPermission(); } catch (e) {}
     }
+    const reg = await navigator.serviceWorker.register('/sw.js', {scope: '/'});
+    await navigator.serviceWorker.ready;
     if (Notification.permission !== 'granted') {
       pushState = Notification.permission === 'denied' ? 'denied' : 'default';
       return renderPushCard();
@@ -328,6 +328,19 @@ function render() {
   bindView();
 }
 
+function pushBanner() {
+  if (pushState === 'ok') return '';
+  const txt = pushState === 'ios-install'
+    ? 'على الآيفون: ضيف التطبيق على الشاشة الرئيسية وفعّل الإشعارات'
+    : pushState === 'denied'
+      ? 'الإشعارات مرفوضة — فعّلها من إعدادات المتصفح'
+      : 'فعّل إشعارات الموبايل عشان توصلك حركة المعلمات';
+  return `<div class="card" style="padding:11px 13px;margin-bottom:10px;display:flex;align-items:center;gap:10px;background:#fff7e6;border:1px solid #f0d9a8">
+    <div style="flex:1;font-size:.82rem;font-weight:700;color:#8a6d1f;line-height:1.8">🔔 ${txt}</div>
+    <button class="btn sm gold" id="pushEnable" style="flex:0 0 auto">فعّل</button>
+  </div>`;
+}
+
 function viewHome() {
   const t = S.totals;
   const active = activeStudents();
@@ -335,6 +348,7 @@ function viewHome() {
   const alerts = renewAlerts();
   const budget = Number(t.teacher_pay) * (1 + Number(S.settings.buffer_pct) / 100);
   return `
+  ${pushBanner()}
   ${alerts.length ? `<div class="banner">🔔 <b>تنبيه تجديد اشتراك</b> — ${alerts.length} طالبة وصلت هدف الشهر: ${alerts.map(a => esc(a.name)).join('، ')}</div>` : ''}
   <div class="grid2">
     <div class="stat green"><span class="label">💵 المُحصّل فعليًا</span><span class="value">${egp(t.collected_egp)}</span><span class="hint">من ${active.filter(s => s.paid).length} طالبة دفعت</span></div>
@@ -967,7 +981,14 @@ async function doBackup() {
 }
 
 /* ---------- init ---------- */
-$('#loginBtn').onclick = login;
+$('#loginBtn').onclick = () => { primePushPermission(); login(); };
+function primePushPermission() {
+  try {
+    if ('Notification' in window && 'serviceWorker' in navigator && Notification.permission === 'default') {
+      Notification.requestPermission().then(() => setTimeout(() => setupPush(), 400)).catch(() => {});
+    }
+  } catch (e) {}
+}
 $('#pin').addEventListener('keydown', e => { if (e.key === 'Enter') login(); });
 $('#logoutBtn').onclick = logout;
 $('#refreshBtn').onclick = () => { refresh(); toast('تم التحديث'); };
