@@ -8,7 +8,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=23">
+<link rel="stylesheet" href="/app.css?v=24">
+<script src="/i18n.js?v=1"></script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
@@ -34,6 +35,7 @@
     <input id="pin" class="pin-input" type="password" inputmode="numeric" autocomplete="current-password" placeholder="••••">
     <div id="lockErr" class="banner red hidden" style="margin-top:12px"></div>
     <button id="loginBtn" class="btn block lg" style="margin-top:14px">دخول</button>
+    <p class="note" style="margin-top:10px"><button class="lang-btn mini-link" id="langBtnLock">English</button></p>
     <p class="note" style="margin-top:14px">لوحة المعلمات على رابط منفصل: <a href="/teacher/">بوابة المعلمات</a></p>
   </div>
 </div>
@@ -50,6 +52,7 @@
         </div>
       </div>
       <div style="display:flex;gap:8px">
+        <button class="icon-btn lang-btn" id="langBtn">English</button>
         <button class="icon-btn bell-btn" id="bellBtn" title="إشعارات المعلمات">🔔<span id="nBadge" class="n-badge hidden">0</span></button>
         <button class="icon-btn" id="refreshBtn" title="تحديث">⟳</button>
         <button class="icon-btn" id="logoutBtn" title="خروج">⏏</button>
@@ -87,7 +90,7 @@
 <div id="toastRoot"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="/config.js?v=23"></script>
-<script src="/admin.js?v=23"></script>
+<script src="/config.js?v=24"></script>
+<script src="/admin.js?v=24"></script>
 </body>
 </html>
