@@ -246,3 +246,22 @@ main{padding:14px 14px 8px; max-width:720px; margin:0 auto}
 .n-det{font-size:.75rem;color:var(--muted);margin-top:2px;word-break:break-word}
 .n-time{font-size:.68rem;color:#9a9789;margin-top:3px}
 .bell-empty{text-align:center;color:var(--muted);font-size:.8rem;padding:22px 0}
+
+/* ---------- تابات أكتر + طباعة التقارير ---------- */
+.tabbar{overflow-x:auto; scrollbar-width:none; -ms-overflow-style:none}
+.tabbar::-webkit-scrollbar{display:none}
+.tabbar button{flex:1 1 0; min-width:44px; padding:6px 1px}
+@media (max-width:400px){.tabbar button{font-size:.55rem}}
+#printBox{display:none}
+@media print{
+  .app-header, .tabbar, #bellPanel, #toastRoot, #modalRoot, #splash, #lock, #printBox ~ *{display:none !important}
+  body{background:#fff !important}
+  #app{display:block !important}
+  main{padding:0 !important; max-width:none !important}
+  #view{display:none !important}
+  #printBox{display:block !important; padding:0 8px; font-family:'Cairo',sans-serif; color:#111}
+  #printBox h2{font-size:15px; margin:0 0 8px; text-align:center}
+  #printBox table{width:100%; border-collapse:collapse; font-size:11px; margin-bottom:8px}
+  #printBox th{background:#eee; font-size:11px}
+  #printBox td,#printBox th{border:1px solid #999; padding:4px 6px; text-align:right}
+}
