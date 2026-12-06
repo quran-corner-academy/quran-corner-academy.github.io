@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "dev.pages.qurancorneracademy.twa",
+    "sha256_cert_fingerprints": ["4B:D9:52:44:AC:5A:36:57:EE:44:65:6B:08:03:2C:4E:EB:A3:41:D0:F5:9B:F4:A8:E7:3F:73:3D:83:15:AB:F7"]
+  }
+}]
