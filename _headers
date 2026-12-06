@@ -9,3 +9,10 @@
 
 /teacher/index.html
   Cache-Control: no-store
+
+/app.apk
+  Content-Type: application/vnd.android.package-archive
+  Cache-Control: public, max-age=300
+
+/download/
+  Cache-Control: no-store
