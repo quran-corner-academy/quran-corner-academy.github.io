@@ -208,12 +208,12 @@ main{padding:14px 14px 8px; max-width:720px; margin:0 auto}
 #splash{
   position:fixed; inset:0; z-index:100; display:flex; flex-direction:column;
   align-items:center; justify-content:center; gap:20px; padding:28px;
-  background:linear-gradient(160deg,#04382a 0%,#064e3b 45%,#0b6b4f 100%);
+  background:linear-gradient(170deg,#fdfcf7 0%,#f3eddc 100%);
   animation:splashOut .6s ease 2.6s forwards
 }
-#splash img{width:150px;height:150px;filter:drop-shadow(0 12px 26px rgba(0,0,0,.4))}
-#splash p{color:#f6efd9;font-weight:700;font-size:1rem;line-height:1.9;text-align:center;margin:0;max-width:300px}
+#splash .logo-full{width:min(74vw,310px);height:auto;display:block}
+#splash p{color:#064e3b;font-weight:700;font-size:1rem;line-height:1.9;text-align:center;margin:0;max-width:300px}
 @keyframes splashOut{to{opacity:0;visibility:hidden}}
 .logo{display:block;object-fit:contain;border-radius:50%;background:transparent}
-.logo-head{width:38px;height:38px;flex:0 0 auto}
-.logo-lock{width:96px;height:96px;margin:0 auto 10px}
+.logo-head{width:40px;height:40px;flex:0 0 auto}
+.logo-lock{width:104px;height:104px;margin:0 auto 10px}
