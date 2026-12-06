@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>فحص سريع — أكاديمية ركن القرآن</title>
 <script src="/config.js"></script>
+<script src="/supabase.js?v=2"></script>
 <style>
   body{margin:0;padding:14px;background:#0f172a;color:#e2e8f0;font-family:system-ui,-apple-system,'Segoe UI',Tahoma,Arial,sans-serif;font-size:15px;line-height:1.7}
   h1{font-size:18px;margin:0 0 4px;color:#7dd3fc}
@@ -114,6 +115,38 @@
   track((window.caches ? caches.keys() : Promise.resolve([])).then(function (ks) {
     return { ok: true, text: ks.length ? ks.join(', ') : 'مفيش كاش' };
   }), 'كاش المتصفح');
+
+
+  /* ===== الاختبار الحاسم: نفس طلب الداشبورد بالظبط ===== */
+  var PIN = '';
+  try { PIN = localStorage.getItem('qc_admin_pin') || sessionStorage.getItem('qc_admin_pin') || ''; } catch (e) {}
+  row('الرقم السري المحفوظ', PIN ? ('موجود · ' + PIN.length + ' أرقام') : 'مفيش (لازم يظهرله شاشة القفل)', PIN ? 'ok' : 'bad');
+
+  function withTimeout(p, ms) {
+    return Promise.race([p, new Promise(function (_, rej) { setTimeout(function () { rej(new Error('TIMEOUT')); }, ms); })]);
+  }
+
+  if (PIN) {
+    track(withTimeout(fetch(url + '/rest/v1/rpc/admin_state', {
+      method: 'POST',
+      headers: { 'apikey': key, 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_pin: PIN })
+    }), 10000).then(function (r) {
+      return r.text().then(function (b) {
+        var t = b.replace(/\s+/g, ' ').slice(0, 120);
+        return { ok: r.status === 200, text: 'POST مباشر · HTTP ' + r.status + ' · ' + t };
+      });
+    }), 'طلب admin_state مباشر');
+
+    if (window.supabase && window.supabase.createClient) {
+      var cli = window.supabase.createClient(url, key);
+      track(withTimeout(cli.rpc('admin_state', { p_pin: PIN }), 10000).then(function (res) {
+        if (res.error) return { ok: false, text: 'خطأ من المكتبة: ' + (res.error.message || JSON.stringify(res.error)).slice(0, 120) };
+        var d = res.data || {};
+        return { ok: !!d && d.ok !== false, text: 'رد المكتبة · ok=' + d.ok + ' · طالبات ' + ((d.students && d.students.length) || 0) + ' · حجم ' + JSON.stringify(d).length };
+      }), 'admin_state عن طريق supabase-js');
+    }
+  }
 
   /* حالة الداشبورد جوه الصفحة — مرتين، بعد ٥ ثواني وبعد ١٣ */
   var fr = document.getElementById('fr');
