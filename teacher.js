@@ -1,5 +1,5 @@
 /* ===== بوابة المعلمات ===== */
-const sb = supabase.createClient(QC.url, QC.key);
+const sb = supabase.createClient(QC.url, QC.key, {auth: {persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'qc-nosession'}});
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
