@@ -56,6 +56,21 @@ setTimeout(function () {
 </head>
 <body>
 
+<script>
+/* شبكة أمان: شاشة اللوجو تختفي مهما حصل */
+window.qcKillSplash = function () {
+  try {
+    var s = document.getElementById('splash');
+    if (!s) return;
+    s.style.transition = 'opacity .35s ease';
+    s.style.opacity = '0';
+    s.style.visibility = 'hidden';
+    setTimeout(function () { s.style.display = 'none'; }, 420);
+  } catch (e) {}
+};
+window.addEventListener('load', function () { setTimeout(window.qcKillSplash, 800); });
+setTimeout(window.qcKillSplash, 3000);
+</script>
 <div id="splash">
   <img class="logo-full" src="/logo-full.png" alt="أكاديمية ركن القرآن">
   <p>السلام عليكم ورحمة الله وبركاته</p>
@@ -125,7 +140,7 @@ setTimeout(function () {
 <div id="modalRoot"></div>
 <div id="toastRoot"></div>
 
-<script src="/supabase.js?v=1"></script>
+<script src="/supabase.js?v=2"></script>
 <script src="/config.js?v=25"></script>
 <script src="/admin.js?v=27"></script>
 </body>
