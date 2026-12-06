@@ -569,8 +569,8 @@
     var mEnd = clean.match(/[.:\u060c]+$/);
     if (mEnd) { trail = mEnd[0]; clean = clean.slice(0, -trail.length).trim(); }
     var out = tr1(clean);
-    if (AR.test(out)) out = tokenFix(out);
     if (AR.test(out)) out = segFix(out);
+    if (AR.test(out)) out = tokenFix(out);
     if (out === clean) return null;
     if (trail && out.slice(-trail.length) === trail) out = out;
     else out = out + trail;
