@@ -182,3 +182,19 @@ main{padding:14px 14px 8px; max-width:720px; margin:0 auto}
 .arch-card{background:#fff;border-radius:14px;padding:12px;margin-bottom:8px;border:1px solid var(--line)}
 .banner{background:var(--gold-light);border:1px solid var(--gold);color:#6d5708;border-radius:12px;padding:10px 12px;font-size:.8rem;margin-bottom:10px}
 .banner.red{background:var(--red-light);border-color:var(--red);color:var(--red)}
+
+/* ---------- المواعيد ---------- */
+.slots{margin-top:10px;border-top:1px dashed var(--line);padding-top:10px}
+.slots-head{display:flex;align-items:center;justify-content:space-between;font-size:.78rem;color:var(--muted);font-weight:700;margin-bottom:6px}
+.slot-row{display:flex;align-items:center;justify-content:space-between;background:#f7f6f1;border-radius:10px;padding:7px 10px;margin-bottom:6px;font-size:.86rem}
+.slot-when b{color:var(--green)}
+.slot-acts{display:flex;gap:6px}
+.mini{border:none;background:#fff;border-radius:9px;width:30px;height:30px;font-size:.9rem;box-shadow:var(--shadow);line-height:1;cursor:pointer}
+.slot-empty{font-size:.78rem;color:var(--muted);background:#f7f6f1;border-radius:10px;padding:8px 10px;text-align:center}
+.slot-line{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0 2px;font-size:.76rem;color:var(--muted)}
+.slot-chip{background:var(--green-light);color:var(--green);border-radius:8px;padding:3px 7px;font-weight:700}
+.slot-main{font-weight:700;font-size:.95rem}
+.wd-pick{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.wd-pick button{padding:9px 2px;border-radius:10px;border:1px solid var(--line);background:#fff;font-size:.75rem;font-family:inherit;color:var(--ink);cursor:pointer}
+.wd-pick button.sel{background:var(--green);color:#fff;border-color:var(--green);font-weight:700}
+@media (max-width:400px){.tabbar button{font-size:.58rem}.tabbar button .ico{font-size:1.05rem}}
