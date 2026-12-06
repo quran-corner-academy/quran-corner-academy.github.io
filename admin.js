@@ -12,8 +12,9 @@ let channel = null;
 
 /* ---------- helpers ---------- */
 const nf = n => new Intl.NumberFormat('en-US', {maximumFractionDigits: 2}).format(Number(n) || 0);
-const money = (n, cur) => cur === 'USD' ? nf(n) + ' $' : cur === 'GBP' ? nf(n) + ' £' : nf(n) + ' ج.م';
-const egp = n => nf(Math.round(Number(n) || 0)) + ' ج.م';
+const iso = s => '\u2066' + s + '\u2069';
+const money = (n, cur) => cur === 'USD' ? iso(nf(n)) + ' $' : cur === 'GBP' ? iso(nf(n)) + ' £' : iso(nf(n)) + ' ج.م';
+const egp = n => iso(nf(Math.round(Number(n) || 0))) + ' ج.م';
 const round2 = n => Math.round(Number(n) * 100) / 100;
 const curSign = c => c === 'USD' ? '$' : c === 'GBP' ? '£' : 'ج.م';
 
@@ -153,7 +154,7 @@ function viewHome() {
     <div class="stat green"><span class="label">💵 المُحصّل فعليًا</span><span class="value">${egp(t.collected_egp)}</span><span class="hint">من ${active.filter(s => s.paid).length} طالبة دفعت</span></div>
     <div class="stat"><span class="label">📈 المتوقع الشهري</span><span class="value">${egp(t.expected_egp)}</span><span class="hint">إجمالي الاشتراكات</span></div>
     <div class="stat red"><span class="label">⏳ المتبقي عند الطالبات</span><span class="value">${egp(t.remaining_egp)}</span><span class="hint">${active.filter(s => !s.paid).length} طالبة لم تدفع</span></div>
-    <div class="stat"><span class="label">⏱️ الساعات</span><span class="value">${nf(t.completed_hours)} / ${nf(sched)}</span><span class="hint">مكتملة / مجدولة</span></div>
+    <div class="stat"><span class="label">⏱️ الساعات</span><span class="value">${iso(nf(t.completed_hours) + ' / ' + nf(sched))}</span><span class="hint">مكتملة / مجدولة</span></div>
     <div class="stat gold"><span class="label">👩‍🏫 ميزانية المعلمات</span><span class="value">${egp(budget)}</span><span class="hint">${egp(t.teacher_pay)} + ${nf(S.settings.buffer_pct)}% احتياطي</span></div>
     <div class="stat"><span class="label">🤝 حصة الشريك (أحمد محمود)</span><span class="value">${egp(t.hr_share)}</span><span class="hint">${nf(S.settings.hr_pct)}% من الربح الإجمالي</span></div>
     <div class="stat green"><span class="label">🏦 صافي ربح المالك</span><span class="value">${egp(t.net_profit)}</span><span class="hint">الربح الإجمالي ${egp(t.gross_profit)}</span></div>
@@ -229,7 +230,7 @@ function viewTeachers() {
           <div style="font-size:.7rem;color:var(--muted)">من ${egp(expected)}</div></div>
       </div>
       <div class="progress"><i style="width:${pct}%"></i></div>
-      <div class="rowline"><span>${nf(tc.completed_hours)} / ${nf(tc.expected_hours)} ساعة</span>
+      <div class="rowline"><span>${iso(nf(tc.completed_hours) + ' / ' + nf(tc.expected_hours))} ساعة</span>
         <button class="btn sm ghost" data-slip="${tc.id}">نسخ كشف الراتب 📲</button></div>
     </div>`;
   }).join('');
