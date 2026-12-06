@@ -5,6 +5,42 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#064e3b">
 <title>بوابة المعلمات — أكاديمية ركن القرآن</title>
+<script>
+/* تشخيص على الشاشة: أي خطأ جافاسكريبت أو صفحة فاضية بيظهر سببها هنا */
+window.__qcDiag = function (m) {
+  try {
+    var d = document.getElementById('qcDiag');
+    if (!d) {
+      d = document.createElement('div');
+      d.id = 'qcDiag';
+      d.style.cssText = 'position:fixed;bottom:0;left:0;right:0;z-index:99999;background:#7f1d1d;color:#fff;' +
+        'font:11px/1.5 monospace;padding:8px 10px;max-height:38vh;overflow:auto;direction:ltr;text-align:left;white-space:pre-wrap';
+      (document.body || document.documentElement).appendChild(d);
+    }
+    d.textContent = (d.textContent ? d.textContent + '\n' : '') + m;
+  } catch (e) {}
+};
+window.addEventListener('error', function (e) {
+  var f = (e.filename || '').split('/').pop();
+  window.__qcDiag('ERR: ' + (e.message || 'error') + ' @' + f + ':' + (e.lineno || ''));
+});
+window.addEventListener('unhandledrejection', function (e) {
+  var r = e.reason;
+  window.__qcDiag('REJ: ' + ((r && (r.message || r.error_description || r.details)) || r));
+});
+setTimeout(function () {
+  try {
+    var v = document.getElementById('view');
+    if (v && !String(v.innerHTML).trim()) {
+      window.__qcDiag('EMPTY@12s | supabase=' + (typeof window.supabase) +
+        ' | pin=' + (function () { try { return !!localStorage.getItem('qc_admin_pin'); } catch (err) { return 'THROWS'; } })() +
+        ' | cookies=' + navigator.cookieEnabled +
+        ' | sw=' + ('serviceWorker' in navigator) +
+        ' | notif=' + (typeof Notification));
+    }
+  } catch (e) {}
+}, 12000);
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -55,6 +91,6 @@
 
 <script src="/supabase.js?v=1"></script>
 <script src="/config.js?v=21"></script>
-<script src="/teacher.js?v=21"></script>
+<script src="/teacher.js?v=22"></script>
 </body>
 </html>
