@@ -19,6 +19,9 @@ const round2 = n => Math.round(Number(n) * 100) / 100;
 const DAY = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const dayName = w => DAY[Number(w)] || '—';
 const curSign = c => c === 'USD' ? '$' : c === 'GBP' ? '£' : 'ج.م';
+/* كل تواريخ "النهاردة" والحدود الشهرية بتتحسب بتوقيت القاهرة، مش بتوقيت السيرفر ولا توقيت الجهاز */
+const cairoDate = (d = new Date()) => new Intl.DateTimeFormat('en-CA', {timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit'}).format(d);
+const cairoWeekday = (d = new Date()) => new Date(cairoDate(d) + 'T12:00:00').getDay();
 
 function toEGP(fee, cur) {
   const usd = Number(S.settings.usd_egp), gbp = Number(S.settings.gbp_egp);
@@ -367,6 +370,13 @@ function viewSettings() {
     <button class="btn block red" id="newMonth" style="margin-top:10px">بدء شهر جديد</button>
   </div>
 
+  <div class="card">
+    <div class="section-title" style="margin-top:0">💾 نسخة احتياطية</div>
+    <p class="note">بينزّل ملف واحد فيه كل حاجة: الطالبات، المعلمات، الحلقات، الدورات، المواعيد، التصفيات، الإعدادات، وأرشيف الشهور. اعملها كل فترة واحتفظ بالملف بره الموبايل.</p>
+    <button class="btn block" id="doBackup" style="margin-top:10px">نزّل نسخة احتياطية</button>
+    <p class="note" id="bkNote" style="display:none;margin-top:8px"></p>
+  </div>
+
   <div class="section-title">الأرشيف</div>
   ${S.archives.map(a => `<div class="arch-card">
       <div class="student-top"><b>${esc(a.month_label)}</b><span class="amount">${egp(a.payload.collected_egp)}</span></div>
@@ -423,6 +433,7 @@ function bindView() {
     toast('تم تغيير الرقم السري');
   };
   const nm = $('#newMonth'); if (nm) nm.onclick = () => newMonth();
+  const bk = $('#doBackup'); if (bk) bk.onclick = () => doBackup();
 }
 
 /* ---------- actions ---------- */
@@ -713,6 +724,34 @@ function newMonth() {
     toast('تم بدء شهر جديد — اتأرشف ' + (r.archive.month_label || ''));
     refresh();
   };
+}
+
+async function doBackup() {
+  const btn = $('#doBackup');
+  const old = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = 'بيتجهز…'; }
+  try {
+    const data = await rpc('admin_backup', {p_pin: PIN});
+    const name = 'quran-corner-backup-' + cairoDate() + '.json';
+    const blob = new Blob([JSON.stringify(data, null, 1)], {type: 'application/json'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = name; a.rel = 'noopener';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    const c = data.counts || {};
+    toast('نزلت النسخة ✅');
+    const note = $('#bkNote');
+    if (note) {
+      note.style.display = '';
+      note.textContent = 'الملف «' + name + '» (' + Math.round(blob.size / 1024) + ' كيلوبايت) بينزل في مجلد التنزيلات Downloads على الموبايل — ' +
+        'افتحه من تطبيق «الملفات» ← Downloads، وابعته لنفسك على واتساب أو ارفعه على جوجل درايف عشان يبقى محفوظ بره الموبايل. ' +
+        'فيه ' + nf(c.students || 0) + ' طالبة و' + nf(c.sessions || 0) + ' حلقة و' + nf(c.archives || 0) + ' شهر مؤرشف.';
+    }
+  } catch (e) {
+    toast('مش قادر أعمل النسخة — جرّب تاني', 'err');
+  }
+  if (btn) { btn.disabled = false; btn.textContent = old || 'نزّل نسخة احتياطية'; }
 }
 
 /* ---------- init ---------- */
