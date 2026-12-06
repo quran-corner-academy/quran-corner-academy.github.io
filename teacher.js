@@ -12,7 +12,8 @@ let pending = false;
 let channel = null;
 
 const nf = n => new Intl.NumberFormat('en-US', {maximumFractionDigits: 2}).format(Number(n) || 0);
-const egp = n => nf(Math.round(Number(n) || 0)) + ' ج.م';
+const iso = s => '\u2066' + s + '\u2069';
+const egp = n => iso(nf(Math.round(Number(n) || 0))) + ' ج.م';
 
 function toast(msg, kind = '') {
   const d = document.createElement('div');
@@ -118,7 +119,7 @@ function card(s) {
     <div class="student-top">
       <div>
         <div class="student-name">${esc(s.name)}</div>
-        <div class="student-meta"><span class="pill">${s.completed_sessions} / ${nf(target)} حلقات</span>
+        <div class="student-meta"><span class="pill">${iso(s.completed_sessions + ' / ' + nf(target))} حلقات</span>
           ${reached ? '<span class="pill gold">🔔 هدف الشهر</span>' : ''}</div>
       </div>
       <div style="text-align:left"><div class="amount">${nf(done)} ساعة</div>
