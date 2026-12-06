@@ -244,21 +244,30 @@ function studentCard(s) {
 }
 
 function viewTeachers() {
-  const t = S.totals;
+  const rate = Number(S.settings.teacher_rate);
   return S.teachers.map(tc => {
-    const earned = Number(tc.completed_hours) * Number(S.settings.teacher_rate);
-    const expected = Number(tc.expected_hours) * Number(S.settings.teacher_rate);
-    const pct = Number(tc.expected_hours) ? Math.min(100, Math.round(tc.completed_hours / tc.expected_hours * 100)) : 0;
+    const hours = Number(tc.completed_hours), expected = Number(tc.expected_hours);
+    const earned = hours * rate, expectedPay = expected * rate;
+    const pct = expected ? Math.min(100, Math.round(hours / expected * 100)) : 0;
     return `<div class="card">
       <div class="student-top">
         <div><div class="student-name">${esc(tc.name)}</div>
-          <div class="student-meta"><span class="pill">${tc.students} طالبة</span></div></div>
+          <div class="student-meta"><span class="pill">${iso(tc.students)} طالبة</span>
+          ${tc.settled
+            ? `<span class="pill gold">✅ اتصفّى ${new Date(tc.settled_at).toLocaleDateString('ar-EG', {day: '2-digit', month: '2-digit'})}</span>`
+            : '<span class="pill grey">لسه ما اتصفّاش</span>'}</div></div>
         <div style="text-align:left"><div class="amount">${egp(earned)}</div>
-          <div style="font-size:.7rem;color:var(--muted)">من ${egp(expected)}</div></div>
+          <div style="font-size:.7rem;color:var(--muted)">من ${egp(expectedPay)}</div></div>
       </div>
       <div class="progress"><i style="width:${pct}%"></i></div>
-      <div class="rowline"><span>${iso(nf(tc.completed_hours) + ' / ' + nf(tc.expected_hours))} ساعة</span>
-        <button class="btn sm ghost" data-slip="${tc.id}">نسخ كشف الراتب 📲</button></div>
+      <div class="rowline"><span>${iso(nf(hours) + ' / ' + nf(expected))} ساعة الشهر ده</span>
+        <span class="tag-row">
+          <button class="btn sm ghost" data-slip="${tc.id}">كشف الراتب 📲</button>
+          ${tc.settled
+            ? `<button class="btn sm grey" data-unsettle="${tc.id}">تراجع عن التصفية</button>`
+            : `<button class="btn sm gold" data-settle="${tc.id}">تصفية حساب المعلمة</button>`}
+        </span></div>
+      ${tc.settled ? `<div class="hint" style="font-size:.72rem;color:var(--muted);margin-top:4px">اتصفّى ${egp(tc.settled_amount)} مقابل ${iso(nf(tc.settled_hours))} ساعة · ${new Date(tc.settled_at).toLocaleString('ar-EG', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'})}</div>` : ''}
     </div>`;
   }).join('');
 }
@@ -363,6 +372,7 @@ function viewSettings() {
       <div class="student-top"><b>${esc(a.month_label)}</b><span class="amount">${egp(a.payload.collected_egp)}</span></div>
       <div class="student-meta">متوقع ${egp(a.payload.expected_egp)} · ${nf(a.payload.completed_hours)} ساعة · ${a.payload.sessions} حلقة</div>
       <div class="student-meta">رواتب ${egp(a.payload.teacher_pay)} · شريك ${egp(a.payload.hr_share)} · صافي ${egp(a.payload.net_profit)}</div>
+      ${(a.payload.payouts && a.payload.payouts.length) ? `<div class="student-meta">تصفيات: ${a.payload.payouts.map(p => esc(p.teacher_name) + ' ' + egp(p.amount)).join(' · ')}</div>` : ''}
     </div>`).join('') || '<div class="empty">مفيش شهور مؤرشفة</div>'}`;
 }
 
@@ -385,6 +395,8 @@ function bindView() {
   document.querySelectorAll('[data-remind]').forEach(b => b.onclick = () => remind(b.dataset.remind));
   document.querySelectorAll('[data-slip]').forEach(b => b.onclick = () => slip(b.dataset.slip));
   document.querySelectorAll('[data-tpin]').forEach(b => b.onclick = () => teacherPinModal(b.dataset.tpin));
+  document.querySelectorAll('[data-settle]').forEach(b => b.onclick = () => settleModal(b.dataset.settle));
+  document.querySelectorAll('[data-unsettle]').forEach(b => b.onclick = () => unsettleModal(b.dataset.unsettle));
   document.querySelectorAll('[data-del-session]').forEach(b => b.onclick = () => delSession(b.dataset.delSession));
   document.querySelectorAll('[data-edit-session]').forEach(b => b.onclick = () => editSession(b.dataset.editSession));
   const addS = $('#addSession'); if (addS) addS.onclick = () => addSessionModal();
@@ -526,6 +538,41 @@ function slip(id) {
   $('#slCopy').onclick = async () => { await navigator.clipboard.writeText(txt); toast('تم النسخ'); };
 }
 
+function settleModal(id) {
+  const t = S.teachers.find(x => x.id === id);
+  const rate = Number(S.settings.teacher_rate);
+  const hours = Number(t.completed_hours);
+  const pay = Math.round(hours * rate);
+  openModal(`<h3>تصفية حساب ${esc(t.name)}<button class="close" onclick="closeModal()">×</button></h3>
+    <div class="card" style="background:var(--green-light);border:none;margin:12px 0">
+      <div class="rowline" style="border:none"><span>ساعات الشهر</span><b>${iso(nf(hours))}</b></div>
+      <div class="rowline" style="border:none"><span>المستحق بسعر الساعة</span><b>${egp(pay)}</b></div>
+      <div class="rowline" style="border:none"><span>الشهر</span><b>${iso(S.settings.month_label)}</b></div>
+    </div>
+    <div class="field"><label>المبلغ اللي اتدفع فعلًا (ج.م)</label><input id="stAmount" type="number" step="1" value="${pay}"></div>
+    <p class="note">ده بيسجل إن حسابها اتصفّى الشهر ده، وبيفضل محفوظ في الأرشيف مع الشهر. الأرقام بعد كده تبدأ من جديد لشهر جديد.</p>
+    <div class="inline" style="margin-top:14px"><button class="btn grey" onclick="closeModal()">إلغاء</button>
+    <button class="btn gold" id="yesSettle">تم الدفع — صفّي الحساب</button></div>`);
+  $('#yesSettle').onclick = async () => {
+    const amt = Number($('#stAmount').value);
+    if (!(amt >= 0)) return toast('اكتب مبلغ صحيح', 'err');
+    await rpc('admin_settle_teacher', {p_pin: PIN, p_teacher: id, p_amount: amt});
+    closeModal(); toast('تم تسجيل تصفية حساب ' + t.name); refresh();
+  };
+}
+
+function unsettleModal(id) {
+  const t = S.teachers.find(x => x.id === id);
+  openModal(`<h3>تراجع عن التصفية<button class="close" onclick="closeModal()">×</button></h3>
+    <p>هيتشال تسجيل تصفية حساب <b>${esc(t.name)}</b> لشهر ${iso(S.settings.month_label)}، وترجع تظهر إنها لسه ما اتصفّاش.</p>
+    <div class="inline" style="margin-top:14px"><button class="btn grey" onclick="closeModal()">إلغاء</button>
+    <button class="btn red" id="yesUnsettle">تراجع</button></div>`);
+  $('#yesUnsettle').onclick = async () => {
+    await rpc('admin_unsettle_teacher', {p_pin: PIN, p_teacher: id});
+    closeModal(); toast('تم التراجع عن التصفية'); refresh();
+  };
+}
+
 function teacherPinModal(id) {
   const t = S.teachers.find(x => x.id === id);
   openModal(`<h3>رقم ${esc(t.name)} السري<button class="close" onclick="closeModal()">×</button></h3>
@@ -657,7 +704,7 @@ function cycleCard(c) {
 function newMonth() {
   openModal(`<h3>بدء شهر جديد<button class="close" onclick="closeModal()">×</button></h3>
     <p>هتقفل شهر <b>${esc(S.settings.month_label)}</b>: هيتحفظ ملخصه (المُحصّل، الساعات، الرواتب، الأرباح) في الأرشيف، وكل الطالبات يرجعوا «لم يدفع»، والعدادات تبدأ من جديد.</p>
-    <p class="note">السجل والحلقات مش هيتحذفوا — بيتحفظوا في أرشيف الشهر.</p>
+    <p class="note">السجل والحلقات مش هيتحذفوا — بيتحفظوا في أرشيف الشهر، وتصفيات حسابات المعلمات بتتحفظ معاهم. بعد كده المعلمات والطالبات كلهم بيبدأوا من صفر.</p>
     <div class="inline" style="margin-top:14px"><button class="btn grey" onclick="closeModal()">إلغاء</button>
     <button class="btn red" id="yesNm">أيوة، ابدأ الشهر الجديد</button></div>`);
   $('#yesNm').onclick = async () => {
