@@ -16,6 +16,8 @@ const iso = s => '\u2066' + s + '\u2069';
 const money = (n, cur) => cur === 'USD' ? iso(nf(n)) + ' $' : cur === 'GBP' ? iso(nf(n)) + ' £' : iso(nf(n)) + ' ج.م';
 const egp = n => iso(nf(Math.round(Number(n) || 0))) + ' ج.م';
 const round2 = n => Math.round(Number(n) * 100) / 100;
+const DAY = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+const dayName = w => DAY[Number(w)] || '—';
 const curSign = c => c === 'USD' ? '$' : c === 'GBP' ? '£' : 'ج.م';
 
 function toEGP(fee, cur) {
@@ -136,6 +138,7 @@ function render() {
   v.innerHTML = TAB === 'home' ? viewHome()
     : TAB === 'students' ? viewStudents()
     : TAB === 'teachers' ? viewTeachers()
+    : TAB === 'schedule' ? viewSchedule()
     : TAB === 'pay' ? viewPay()
     : TAB === 'log' ? viewLog()
     : viewSettings();
@@ -160,9 +163,22 @@ function viewHome() {
     <div class="stat green"><span class="label">🏦 صافي ربح المالك</span><span class="value">${egp(t.net_profit)}</span><span class="hint">الربح الإجمالي ${egp(t.gross_profit)}</span></div>
     <div class="stat"><span class="label">👩‍🎓 الطالبات</span><span class="value">${active.length}</span><span class="hint">${S.students.filter(s => s.status !== 'مستمر').length} متوقفة</span></div>
   </div>
+  <div class="section-title">🗓️ مواعيد النهاردة — ${dayName(new Date().getDay())}</div>
+  ${todaySlots()}
   <div class="section-title">أحدث الحلقات</div>
   ${S.sessions.slice(0, 5).map(sessRow).join('') || '<div class="empty">لسه مفيش حلقات متسجلة الشهر ده</div>'}
   `;
+}
+
+function todaySlots() {
+  const wd = new Date().getDay();
+  const items = (S.slots || []).filter(s => Number(s.weekday) === wd).sort((a, b) => String(a.time).localeCompare(String(b.time)));
+  if (!items.length) return '<div class="empty">مفيش مواعيد النهاردة</div>';
+  return items.map(sl => `<div class="card" style="padding:10px 13px;margin-bottom:8px">
+    <div class="session-row" style="border:none;padding:0">
+      <div><div class="who">${iso(sl.time)} — ${esc(sl.student_name || '—')}</div>
+        <div class="when">${esc(sl.teacher_name || 'قيد التسكين')}</div></div>
+    </div></div>`).join('');
 }
 
 function sessRow(s) {
@@ -206,6 +222,9 @@ function studentCard(s) {
       </div>
     </div>
     <div class="progress ${reached ? 'done' : ''}"><i style="width:${pct}%"></i></div>
+    <div class="slot-line">🗓️ ${(s.slots && s.slots.length)
+      ? s.slots.map(sl => `<span class="slot-chip">${dayName(sl.weekday)} ${iso(sl.time)}</span>`).join('')
+      : '<span style="color:var(--muted)">مفيش مواعيد محددة</span>'}</div>
     <div class="rowline">
       <span>${iso(nf(done) + ' / ' + nf(target))} ساعة · ${iso(s.completed_sessions)} حلقة</span>
       <span class="tag-row">
@@ -359,6 +378,8 @@ function bindView() {
   document.querySelectorAll('[data-del-session]').forEach(b => b.onclick = () => delSession(b.dataset.delSession));
   document.querySelectorAll('[data-edit-session]').forEach(b => b.onclick = () => editSession(b.dataset.editSession));
   const addS = $('#addSession'); if (addS) addS.onclick = () => addSessionModal();
+  const asa = $('#addSlotAdmin'); if (asa) asa.onclick = () => slotModal();
+  document.querySelectorAll('[data-delsched]').forEach(b => b.onclick = () => delSlot(b.dataset.delsched));
 
   const sr = $('#saveRates'); if (sr) sr.onclick = async () => {
     await rpc('admin_save_settings', {p_pin: PIN, p: {usd_egp: Number($('#setUsd').value), gbp_egp: Number($('#setGbp').value)}});
@@ -537,6 +558,59 @@ function addSessionModal() {
   $('#asSave').onclick = async () => {
     await rpc('admin_session_add', {p_pin: PIN, p_student: $('#asStu').value, p_minutes: Number($('#asMin').value), p_date: $('#asDate').value});
     closeModal(); toast('تم تسجيل الحلقة'); refresh();
+  };
+}
+
+function viewSchedule() {
+  const slots = (S.slots || []).slice().sort((a, b) => Number(a.weekday) - Number(b.weekday) || String(a.time).localeCompare(String(b.time)));
+  return `
+  <div class="banner">🗓️ <b>جدول الأسبوع</b> — ${iso(slots.length)} ميعاد متكرر كل أسبوع</div>
+  <button class="btn block lg" id="addSlotAdmin" style="margin-bottom:6px">＋ إضافة ميعاد</button>
+  ${DAY.map((d, i) => {
+    const items = slots.filter(s => Number(s.weekday) === i);
+    return `<div class="section-title">${d}${items.length ? ' · ' + iso(items.length) : ''}</div>
+      ${items.length ? items.map(sl => `<div class="card" style="padding:10px 13px;margin-bottom:8px">
+        <div class="student-top">
+          <div><div class="slot-main">${iso(sl.time)} — ${esc(sl.student_name || '—')}</div>
+            <div class="student-meta"><span class="pill grey">${esc(sl.teacher_name || 'قيد التسكين')}</span></div></div>
+          <button class="btn sm red" data-delsched="${sl.id}">حذف</button>
+        </div></div>`).join('') : '<div class="empty">مفيش مواعيد</div>'}`;
+  }).join('')}`;
+}
+
+function slotModal() {
+  const opts = S.students.map(s => `<option value="${s.id}">${esc(s.name)} — ${esc(s.teacher_name || 'بدون معلمة')}</option>`).join('');
+  let wd = 1;
+  openModal(`<h3>إضافة ميعاد<button class="close" onclick="closeModal()">×</button></h3>
+    <div class="field"><label>الطالبة</label><select id="msStu">${opts}</select></div>
+    <p class="note" style="margin:12px 0 8px">اليوم:</p>
+    <div class="wd-pick" id="wdPick">${DAY.map((d, i) => `<button data-wd="${i}" class="${i === wd ? 'sel' : ''}">${d}</button>`).join('')}</div>
+    <div class="field" style="margin-top:14px"><label>الساعة</label><input id="msTime" type="time" value="16:00"></div>
+    <button class="btn block lg" id="msSave" style="margin-top:14px">إضافة</button>`);
+  document.querySelectorAll('#wdPick button').forEach(b => b.onclick = () => {
+    document.querySelectorAll('#wdPick button').forEach(x => x.classList.remove('sel'));
+    b.classList.add('sel'); wd = Number(b.dataset.wd);
+  });
+  $('#msSave').onclick = async () => {
+    const t = $('#msTime').value;
+    if (!t) return toast('اختار الساعة', 'err');
+    try {
+      await rpc('admin_add_slot', {p_pin: PIN, p_student: $('#msStu').value, p_weekday: wd, p_time: t});
+      closeModal(); toast('تمت إضافة الميعاد ✅'); refresh();
+    } catch (e) { toast('مش قادر أحفظ', 'err'); }
+  };
+}
+
+function delSlot(id) {
+  openModal(`<h3>حذف ميعاد<button class="close" onclick="closeModal()">×</button></h3>
+    <p>متأكد إنك عايز تحذف الميعاد ده؟</p>
+    <div class="inline" style="margin-top:14px"><button class="btn grey" onclick="closeModal()">إلغاء</button>
+    <button class="btn red" id="yesDsl">حذف</button></div>`);
+  $('#yesDsl').onclick = async () => {
+    try {
+      await rpc('admin_delete_slot', {p_pin: PIN, p_slot: id});
+      closeModal(); toast('تم حذف الميعاد'); refresh();
+    } catch (e) { toast('مش قادر أحذف', 'err'); }
   };
 }
 
