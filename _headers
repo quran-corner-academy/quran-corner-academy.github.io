@@ -1,0 +1,8 @@
+/index.html
+  Cache-Control: no-store, must-revalidate
+
+/teacher/index.html
+  Cache-Control: no-store, must-revalidate
+
+/sw.js
+  Cache-Control: no-store, must-revalidate
