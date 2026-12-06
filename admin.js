@@ -94,12 +94,30 @@ async function start() {
   autoRate();
   loadNotifications(false);
   setupPush();
+  startPolling();
 }
 function subscribe() {
   if (channel) return;
   channel = sb.channel('admin-signals')
     .on('postgres_changes', {event: 'INSERT', schema: 'public', table: 'signals'}, () => refresh())
-    .subscribe();
+    .subscribe(status => {
+      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+        try { sb.removeChannel(channel); } catch (e) {}
+        channel = null;
+        setTimeout(() => { if (!channel) subscribe(); }, 4000);
+      }
+    });
+}
+
+/* شبكة أمان: لو الريأل تايم فصل أو الموبايل رجع من الخلفية، بنسحب الحالة كل 20 ثانية */
+function startPolling() {
+  if (window.__qcPoll) return;
+  window.__qcPoll = setInterval(() => {
+    if (document.hidden || modalOpen) return;
+    refresh();
+  }, 20000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !modalOpen) refresh(); });
+  window.addEventListener('online', () => { if (!modalOpen) refresh(); });
 }
 async function refresh() {
   if (modalOpen) { pending = true; return; }
