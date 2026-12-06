@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>فحص سريع — أكاديمية ركن القرآن</title>
+<script src="/config.js"></script>
 <style>
   body{margin:0;padding:14px;background:#0f172a;color:#e2e8f0;font-family:system-ui,-apple-system,'Segoe UI',Tahoma,Arial,sans-serif;font-size:15px;line-height:1.7}
   h1{font-size:18px;margin:0 0 4px;color:#7dd3fc}
@@ -14,12 +15,12 @@
   td.v{font-family:ui-monospace,Menlo,monospace;font-size:12px;direction:ltr;text-align:left}
   .ok{color:#4ade80}.bad{color:#f87171}.wait{color:#facc15}
   #sum{margin:12px 0;padding:10px;border-radius:8px;background:#1e293b;font-size:13px}
+  #clock{float:left;color:#94a3b8;font-size:12px;font-family:ui-monospace,monospace}
 </style>
-<script src="/config.js"></script>
 </head>
 <body>
-<h1>فحص سريع</h1>
-<div class="sub">الصفحة دي بتفحص كل حاجة بنفسها. سيبها ١٠ ثواني وبعدين خد سكرين شوت.</div>
+<h1>فحص سريع <span id="clock">0 ث</span></h1>
+<div class="sub">الصفحة دي بتفحص كل حاجة بنفسها. سيبها ١٥ ثانية وبعدين خد سكرين شوت.</div>
 <div id="sum" class="wait">جاري الفحص…</div>
 <table id="t"></table>
 <div class="sub" style="margin-top:14px">تحت ده الداشبورد نفسه محمّل جوه الصفحة (بيبان صغير).</div>
@@ -27,7 +28,11 @@
 
 <script>
 (function () {
-  var t = document.getElementById('t'), results = [], pending = 0;
+  var t = document.getElementById('t'), results = [], pending = 0, t0 = Date.now();
+
+  setInterval(function () {
+    document.getElementById('clock').textContent = Math.round((Date.now() - t0) / 1000) + ' ث';
+  }, 500);
 
   function row(key, value, cls) {
     var tr = document.createElement('tr');
@@ -42,16 +47,15 @@
     var cell = row(key, '…', 'wait');
     return promise.then(function (v) {
       cell.textContent = v.text; cell.className = 'v ' + (v.ok ? 'ok' : 'bad');
-      results.push({ ok: v.ok, key: key, text: v.text });
-      return v;
+      results.push({ ok: v.ok, key: key });
     }).catch(function (e) {
       cell.textContent = 'خطأ: ' + (e && e.name ? e.name : e); cell.className = 'v bad';
-      results.push({ ok: false, key: key, text: String(e) });
+      results.push({ ok: false, key: key });
     }).then(function () { pending--; done(); });
   }
 
   function timed(url, opts) {
-    var t0 = Date.now();
+    var t1 = Date.now();
     var ctrl = ('AbortController' in window) ? new AbortController() : null;
     var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 6000) : null;
     var o = Object.assign({ cache: 'no-store' }, opts || {});
@@ -59,71 +63,90 @@
     return fetch(url, o).then(function (r) {
       return r.text().then(function (body) {
         if (timer) clearTimeout(timer);
-        return { status: r.status, body: body, ms: Date.now() - t0 };
+        return { status: r.status, body: body, ms: Date.now() - t1 };
       });
     }, function (e) { if (timer) clearTimeout(timer); throw e; });
   }
 
-  /* معلومات الجهاز أولاً — بتظهر فوراً */
+  function buildOf(html) {
+    var m = html.match(/name="qc-build" content="([^"]+)"/);
+    if (m) return m[1];
+    if (html.indexOf('qcKillSplash') > -1) return 'قديمة-بدون-علامة';
+    return 'أقدم من كده';
+  }
+
   row('اللينك اللي مفتوح', location.href);
   row('المتصفح', navigator.userAgent);
-  row('أونلاين', String(navigator.onLine));
-  row('نوع الشبكة', (navigator.connection && (navigator.connection.effectiveType || navigator.connection.type)) || 'مش معروف');
-  try { row('الحركة متقفلة؟', String(window.matchMedia('(prefers-reduced-motion: reduce)').matches)); }
-  catch (e) { row('الحركة متقفلة؟', 'مش قادر أقرأها'); }
-  try { row('اللغة', localStorage.getItem('qc_lang') || '(فاضي)'); } catch (e) { row('اللغة', 'التخزين مقفول'); }
+  row('أونلاين / الشبكة', String(navigator.onLine) + ' / ' + ((navigator.connection && (navigator.connection.effectiveType || navigator.connection.type)) || '؟'));
+  try { row('الحركة متقفلة؟', String(window.matchMedia('(prefers-reduced-motion: reduce)').matches)); } catch (e) {}
   try {
     var keys = []; for (var i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i));
     row('مفاتيح محفوظة', keys.join(', ') || '(مفيش)');
   } catch (e) { row('مفاتيح محفوظة', 'التخزين مقفول'); }
 
-  /* الملفات */
+  /* نفس الملف مرتين: مرة بدون كاش ومرة بالكاش العادي زي أي فتح عادي */
   track(timed('/index.html').then(function (r) {
-    return { ok: r.status === 200, text: r.status + ' · ' + r.body.length + ' بايت · نسخة جديدة؟ ' + (r.body.indexOf('qcKillSplash') > -1 ? 'أيوه' : 'لأ') + ' · ' + r.ms + 'ms' };
+    return { ok: r.status === 200, text: 'بدون كاش · ' + r.status + ' · ' + r.body.length + ' بايت · إصدار ' + buildOf(r.body) + ' · ' + r.ms + 'ms' };
   }), 'index.html');
 
-  ['/app.css', '/admin.js', '/i18n.js', '/config.js', '/supabase.js'].forEach(function (p) {
+  track(timed('/', { cache: 'default' }).then(function (r) {
+    var b = buildOf(r.body);
+    return { ok: r.status === 200 && b === '2026-12-06T10:17', text: 'بالكاش · ' + r.status + ' · ' + r.body.length + ' بايت · إصدار ' + b + ' · ' + r.ms + 'ms' };
+  }), 'الصفحة الرئيسية /');
+
+  ['/app.css', '/admin.js', '/i18n.js', '/supabase.js'].forEach(function (p) {
     track(timed(p).then(function (r) {
       return { ok: r.status === 200 && r.body.length > 100, text: r.status + ' · ' + r.body.length + ' بايت · ' + r.ms + 'ms' };
     }), p);
   });
 
-  /* سوبابيز */
   var url = (window.QC && window.QC.url) || 'https://tmwslgntlbrakhufghum.supabase.co';
   var key = (window.QC && window.QC.key) || '';
   track(timed(url + '/rest/v1/', { headers: key ? { apikey: key } : {} }).then(function (r) {
     return { ok: r.status < 500, text: 'وصل · HTTP ' + r.status + ' · ' + r.ms + 'ms' };
   }), 'سوبابيز');
 
-  /* service worker + كاش */
   track((('serviceWorker' in navigator) ? navigator.serviceWorker.getRegistrations() : Promise.resolve([])).then(function (rs) {
-    var s = rs.map(function (r) { return (r.active ? 'active' : 'no-active') + ':' + (r.active ? r.active.scriptURL : r.scope); });
-    return { ok: true, text: rs.length + ' تسجيل ' + (s.length ? '— ' + s.join(' , ') : ' (مفيش)') };
+    var s = rs.map(function (r) { return r.active ? r.active.scriptURL : 'غير نشط'; });
+    return { ok: true, text: rs.length + ' تسجيل ' + (s.length ? '— ' + s.join(' , ') : '(مفيش)') };
   }), 'service worker');
 
   track((window.caches ? caches.keys() : Promise.resolve([])).then(function (ks) {
-    return { ok: ks.length === 0, text: ks.length ? ks.join(', ') : 'مفيش كاش' };
-  }), 'الكاش');
+    return { ok: true, text: ks.length ? ks.join(', ') : 'مفيش كاش' };
+  }), 'كاش المتصفح');
+
+  /* حالة الداشبورد جوه الصفحة — مرتين، بعد ٥ ثواني وبعد ١٣ */
+  var fr = document.getElementById('fr');
+  var frErrors = [];
+  try {
+    fr.contentWindow.addEventListener('error', function (e) {
+      frErrors.push((e.message || 'error') + ' @' + String(e.filename || '').split('/').pop() + ':' + e.lineno);
+    });
+  } catch (e) {}
+
+  function probe(when) {
+    try {
+      var d = fr.contentDocument;
+      if (!d) return row('الداشبورد @' + when + 'ث', 'مقدرتش أوصل للصفحة', 'bad');
+      var sp = d.getElementById('splash'), app = d.getElementById('app'), v = d.getElementById('view');
+      var b = buildOf(d.documentElement.outerHTML);
+      var spTxt = sp ? (d.defaultView.getComputedStyle(sp).display + '/' + d.defaultView.getComputedStyle(sp).visibility) : 'مفيش لوجو';
+      row('الداشبورد @' + when + 'ث',
+        'إصدار ' + b + ' · اللوجو ' + spTxt + ' · التطبيق ' + (app ? d.defaultView.getComputedStyle(app).display : '؟') +
+        ' · محتوى ' + (v ? String(v.innerHTML).length : 0) + (frErrors.length ? ' · أخطاء: ' + frErrors.slice(0, 2).join(' | ') : ' · مفيش أخطاء'),
+        sp && d.defaultView.getComputedStyle(sp).display !== 'none' ? 'bad' : 'ok');
+    } catch (e) { row('الداشبورد @' + when + 'ث', 'خطأ: ' + e, 'bad'); }
+  }
+  setTimeout(function () { probe(5); }, 5000);
+  setTimeout(function () { probe(13); }, 13000);
 
   function done() {
     if (pending > 0) return;
     var bad = results.filter(function (r) { return !r.ok; });
     var sum = document.getElementById('sum');
-    if (!bad.length) { sum.className = 'ok'; sum.textContent = 'كل حاجة وصلت. لو الداشبورد مش بيفتح يبقى المشكلة في حاجة تانية هنشوفها من السكرين شوت ده.'; }
-    else { sum.className = 'bad'; sum.textContent = 'اللي مش واصل: ' + bad.map(function (b) { return b.key; }).join(' · '); }
+    if (!bad.length) { sum.className = 'ok'; sum.textContent = 'كل حاجة وصلت للجهاز ده.'; }
+    else { sum.className = 'bad'; sum.textContent = 'اللي مش مظبوط: ' + bad.map(function (b) { return b.key; }).join(' · '); }
   }
-  setTimeout(function () {
-    try {
-      var d = document.getElementById('fr').contentDocument;
-      if (!d || !d.getElementById('app')) { row('الداشبورد جوه الصفحة', 'مافتحش خالص', 'bad'); return; }
-      var sp = d.getElementById('splash'), app = d.getElementById('app'), v = d.getElementById('view');
-      var cs = sp ? d.defaultView.getComputedStyle(sp) : null;
-      row('اللوجو جوه الداشبورد', cs ? (cs.display + ' / ' + cs.visibility + ' / شفافية ' + cs.opacity) : 'مفيش لوجو', cs && cs.display === 'none' ? 'ok' : 'bad');
-      row('الداشبورد ظاهر؟', (app ? d.defaultView.getComputedStyle(app).display : 'مفيش') + ' · طول المحتوى ' + (v ? String(v.innerHTML).length : 0), app && d.defaultView.getComputedStyle(app).display !== 'none' ? 'ok' : 'bad');
-      row('نص من الداشبورد', (v ? (v.innerText || '').replace(/\s+/g, ' ').slice(0, 90) : ''), '');
-    } catch (e) { row('الداشبورد جوه الصفحة', 'مقدرتش أقرأه: ' + e, 'bad'); }
-  }, 9000);
-
   setTimeout(function () {
     if (pending > 0) {
       var sum = document.getElementById('sum');
