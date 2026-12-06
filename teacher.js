@@ -44,7 +44,7 @@ async function login() {
   if (!pin) { showErr('اكتبي الرقم السري'); return; }
   $('#lockErr').classList.add('hidden');
   try {
-    const r = await rpc('teacher_state', {p_name: typed, p_pin: pin});
+    const r = await rpc('teacher_login', {p_name: typed, p_pin: pin});
     if (r && r.ok) {
       PIN = pin;
       NAME = (r.teacher && r.teacher.name) || typed;
