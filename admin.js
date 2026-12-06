@@ -3,7 +3,15 @@ const sb = supabase.createClient(QC.url, QC.key);
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-let PIN = sessionStorage.getItem('qc_admin_pin') || '';
+let PIN = localStorage.getItem('qc_admin_pin') || sessionStorage.getItem('qc_admin_pin') || '';
+
+/* الدخول محفوظ على الجهاز — مش بيطلب الرقم السري كل مرة */
+function savePin(p) {
+  try { localStorage.setItem('qc_admin_pin', p); sessionStorage.removeItem('qc_admin_pin'); } catch (e) {}
+}
+function clearPin() {
+  try { localStorage.removeItem('qc_admin_pin'); sessionStorage.removeItem('qc_admin_pin'); } catch (e) {}
+}
 let S = null;
 let TAB = 'home';
 let modalOpen = false;
@@ -61,7 +69,7 @@ async function login() {
   try {
     const r = await rpc('admin_verify', {p_pin: pin});
     if (r && r.ok) {
-      PIN = pin; sessionStorage.setItem('qc_admin_pin', pin);
+      PIN = pin; savePin(pin);
       await start();
     } else {
       $('#lockErr').textContent = 'الرقم السري غلط. جرّب تاني.';
@@ -75,7 +83,7 @@ async function login() {
   }
 }
 function logout() {
-  sessionStorage.removeItem('qc_admin_pin');
+  clearPin();
   location.reload();
 }
 
@@ -86,7 +94,7 @@ async function start() {
   try {
     S = await rpc('admin_state', {p_pin: PIN});
   } catch (e) {
-    sessionStorage.removeItem('qc_admin_pin');
+    clearPin();
     location.reload(); return;
   }
   render();
@@ -583,6 +591,12 @@ function viewSettings() {
   </div>
 
   <div class="card">
+    <div class="section-title" style="margin-top:0">🚪 الخروج من الجهاز</div>
+    <p class="note">الدخول محفوظ على الجهاز ده، فمش هيطلب منك الرقم السري تاني — إلا لو سجلت خروج أو مسحت بيانات المتصفح.</p>
+    <button class="btn block red" id="logoutSettings" style="margin-top:8px">تسجيل الخروج</button>
+  </div>
+
+  <div class="card">
     <div class="section-title" style="margin-top:0">📅 بدء شهر جديد</div>
     <p class="note">بيتحفظ ملخص الشهر الحالي في الأرشيف، وكل الطالبات بيرجعوا «لم يدفع»، والعدادات بتبدأ من جديد.</p>
     <button class="btn block red" id="newMonth" style="margin-top:10px">بدء شهر جديد</button>
@@ -618,6 +632,7 @@ function viewSettings() {
 function bindView() {
   document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { TAB = b.dataset.tab; render(); });
 
+  const lo = $('#logoutSettings'); if (lo) lo.onclick = logout;
   const rptSel = $('#rptMonth');
   if (rptSel) rptSel.onchange = () => { RPT = null; loadReport(rptSel.value); };
   const rptEx = $('#rptExcel'); if (rptEx) rptEx.onclick = exportReport;
@@ -664,7 +679,7 @@ function bindView() {
     const v = $('#newAdminPin').value.trim();
     if (v.length < 4) return toast('الرقم لازم 4 أرقام على الأقل', 'err');
     await rpc('admin_save_settings', {p_pin: PIN, p: {new_admin_pin: v}});
-    PIN = v; sessionStorage.setItem('qc_admin_pin', v);
+    PIN = v; savePin(v);
     toast('تم تغيير الرقم السري');
   };
   const nm = $('#newMonth'); if (nm) nm.onclick = () => newMonth();
