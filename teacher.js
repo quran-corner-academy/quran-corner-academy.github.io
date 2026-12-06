@@ -77,6 +77,9 @@ async function start() {
   { const h = document.getElementById('inAppHint'); if (h) h.remove(); }
   render();
   subscribe();
+  loadReminders();
+  setupPush();
+  if (!window.__remTimer) window.__remTimer = setInterval(loadReminders, 60000);
 }
 function subscribe() {
   if (channel) return;
@@ -88,7 +91,7 @@ async function refresh() {
   if (modalOpen) { pending = true; return; }
   try {
     const r = await rpc('teacher_state', {p_name: NAME, p_pin: PIN});
-    if (r && r.ok) { S = r; render(); }
+    if (r && r.ok) { S = r; render(); loadReminders(); }
   } catch (e) { /* transient */ }
 }
 
@@ -105,6 +108,8 @@ function render() {
   const t = totals();
   $('#hMonth').textContent = `ساعات الشهر: ${nf(t.hours)} · مستحقاتك: ${egp(t.pay)}`;
   $('#view').innerHTML = `
+    <div id="remBar"></div>
+    <div id="todayCard"></div>
     <div class="grid2" style="margin-bottom:6px">
       <div class="stat green"><span class="label">✅ ساعات مكتملة</span><span class="value">${nf(t.hours)}</span><span class="hint">${t.sessions} حلقة الشهر ده</span></div>
       <div class="stat gold"><span class="label">💵 مستحقاتك حتى الآن</span><span class="value">${egp(t.pay)}</span><span class="hint">${nf(S.teacher_rate)} ج.م / ساعة</span></div>
@@ -113,6 +118,7 @@ function render() {
     ${S.students.map(card).join('') || '<div class="empty">مفيش طالبات مسكنة عليك الشهر ده</div>'}
     <div class="section-title">آخر الحلقات</div>
     ${S.sessions.slice(0, 10).map(row).join('') || '<div class="empty">لسه مسجلتيش حلقات</div>'}
+    <div id="pushCard">${pushCardInner()}</div>
     <p class="note" style="text-align:center;margin-top:18px">أي حلقة بتسجليها بتظهر للإدارة على طول.</p>
   `;
   document.querySelectorAll('[data-log]').forEach(b => b.onclick = () => logModal(b.dataset.log));
@@ -122,6 +128,7 @@ function render() {
   document.querySelectorAll('[data-delslot]').forEach(b => b.onclick = () => delSlotModal(b.dataset.delslot, b.dataset.stu));
   document.querySelectorAll('[data-reset]').forEach(b => b.onclick = () => resetModal(b.dataset.reset));
   document.querySelectorAll('[data-target]').forEach(b => b.onclick = () => targetModal(b.dataset.target));
+  paintReminders(); paintToday(); bindPush();
 }
 
 function card(s) {
@@ -375,3 +382,170 @@ if (NAME && PIN) {
     };
   } catch (e) {}
 })();
+
+
+/* ---------- تذكير المواعيد + إشعارات المعلمة ---------- */
+let REM = [];
+let pushState = 'unknown';
+
+const b64uToU8 = s => {
+  const p = '='.repeat((4 - s.length % 4) % 4);
+  const b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(b, c => c.charCodeAt(0));
+};
+const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = () => window.navigator.standalone === true ||
+  (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+
+async function loadReminders() {
+  try {
+    const r = await rpc('teacher_reminders', {p_name: NAME, p_pin: PIN});
+    if (r && r.ok) REM = r.reminders || [];
+  } catch (e) { /* مشكلة نت — نسيب اللي عندنا */ }
+  paintReminders();
+}
+
+function paintReminders() {
+  const el = $('#remBar');
+  if (!el) return;
+  if (!REM.length) { el.innerHTML = ''; return; }
+  el.innerHTML = REM.map(r => {
+    const mins = Number(r.minutes);
+    const when = mins > 1 ? 'بعد ' + nf(mins) + ' دقيقة' : 'دلوقتي';
+    return '<div class="card" style="background:#fff7e6;border:1px solid #f0c36d;margin-bottom:10px">' +
+      '<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap">' +
+      '<div><b>🔔 حلقة ' + esc(r.student) + ' ' + when + '</b>' +
+      '<div style="font-size:.8rem;color:#6b4b00">الميعاد ' + iso(r.label) + '</div></div>' +
+      '<button class="btn sm gold" data-wa="' + esc(String(r.slot_id)) + '">إرسال تذكير على واتساب</button>' +
+      '</div></div>';
+  }).join('');
+  el.querySelectorAll('[data-wa]').forEach(b => b.onclick = () => waReminder(b.dataset.wa));
+}
+
+function cairoWeekday() {
+  try {
+    return new Date(new Date().toLocaleString('en-US', {timeZone: 'Africa/Cairo'})).getDay();
+  } catch (e) { return new Date().getDay(); }
+}
+
+function label12(t) {
+  const m = String(t || '').match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return String(t || '');
+  let h = Number(m[1]);
+  const suf = h >= 12 ? ' م' : ' ص';
+  h = h % 12; if (h === 0) h = 12;
+  return h + ':' + m[2] + suf;
+}
+
+function todaySlots() {
+  const wd = cairoWeekday();
+  const out = [];
+  (S.students || []).forEach(st => (st.slots || []).forEach(sl => {
+    if (Number(sl.weekday) === wd) out.push({id: sl.id, student: st.name, time: sl.time, label: label12(sl.time)});
+  }));
+  out.sort((a, b) => String(a.time).localeCompare(String(b.time)));
+  return out;
+}
+
+function paintToday() {
+  const el = $('#todayCard');
+  if (!el) return;
+  const list = todaySlots();
+  if (!list.length) { el.innerHTML = ''; return; }
+  el.innerHTML = '<div class="card" style="margin-bottom:10px">' +
+    '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">' +
+    '<b>🗓️ مواعيد النهاردة</b><span style="font-size:.75rem;color:var(--muted)">' + list.length + '</span></div>' +
+    list.map(x => '<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line,#eee)">' +
+      '<span>' + esc(x.student) + ' · <b>' + iso(x.label) + '</b></span>' +
+      '<button class="btn sm ghost" data-wa="' + esc(String(x.id)) + '">تذكير واتساب</button></div>').join('') +
+    '</div>';
+  el.querySelectorAll('[data-wa]').forEach(b => b.onclick = () => waReminder(b.dataset.wa));
+}
+
+function waReminder(slotId) {
+  let student = '', label = '', mins = null;
+  const r = REM.find(x => String(x.slot_id) === String(slotId));
+  if (r) { student = r.student; label = r.label; mins = Number(r.minutes); }
+  else {
+    const t = todaySlots().find(x => String(x.id) === String(slotId));
+    if (!t) return;
+    student = t.student; label = t.label;
+  }
+  const when = (mins !== null && mins > 0 && mins <= 20) ? 'بعد ربع ساعة' : 'النهاردة';
+  const text = 'استعدوا، حلقة ' + student + ' ' + when + ' — الساعة ' + label;
+  window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank');
+}
+
+function pushCardInner() {
+  const map = {
+    ok: 'الإشعارات مفعّلة على الجهاز ده ✅',
+    default: 'فعّلي الإشعارات مرة واحدة عشان يوصلك تنبيه قبل الحلقة بـ ١٥ دقيقة',
+    denied: 'الإشعارات مرفوضة — افتحيها من إعدادات الموقع في المتصفح',
+    unsupported: 'المتصفح ده مش بيدعم الإشعارات — افتحي البوابة من كروم',
+    'ios-install': 'على الآيفون: ضيفي البوابة للشاشة الرئيسية الأول وبعدين فعّلي',
+    error: 'حصل خطأ في تفعيل الإشعارات — جرّبي تاني',
+    unknown: 'فعّلي الإشعارات عشان يوصلك تنبيه قبل الحلقة بـ ١٥ دقيقة'
+  };
+  return '<div class="card" style="margin-top:12px">' +
+    '<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap">' +
+    '<div><b>🔔 إشعارات الميعاد</b>' +
+    '<div style="font-size:.8rem;color:var(--muted)">' + (map[pushState] || map.unknown) + '</div></div>' +
+    '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+    '<button class="btn sm ghost" id="pushEnable">فعّل الإشعارات</button>' +
+    '<button class="btn sm gold" id="pushTest">جرّب الإشعار</button>' +
+    '</div></div></div>';
+}
+
+function bindPush() {
+  const a = $('#pushEnable'); if (a) a.onclick = setupPush;
+  const b = $('#pushTest'); if (b) b.onclick = testPush;
+}
+
+async function setupPush() {
+  try {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+      pushState = (isIOS() && !isStandalone()) ? 'ios-install' : 'unsupported';
+      return repaintPush();
+    }
+    if (Notification.permission === 'default') {
+      try { await Notification.requestPermission(); } catch (e) {}
+    }
+    const reg = await navigator.serviceWorker.register('/sw.js', {scope: '/'});
+    await navigator.serviceWorker.ready;
+    if (Notification.permission !== 'granted') {
+      pushState = Notification.permission === 'denied' ? 'denied' : 'default';
+      return repaintPush();
+    }
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: b64uToU8(QC.vapid)});
+    }
+    const j = sub.toJSON();
+    const r = await rpc('teacher_push_subscribe', {p_name: NAME, p_pin: PIN, p: {endpoint: j.endpoint, keys: j.keys, label: (isIOS() ? 'iPhone' : 'Android/كمبيوتر')}});
+    pushState = (r && r.ok) ? 'ok' : 'error';
+  } catch (e) {
+    pushState = 'error';
+  }
+  repaintPush();
+}
+
+function repaintPush() {
+  const el = $('#pushCard');
+  if (el) { el.innerHTML = pushCardInner(); bindPush(); }
+}
+
+async function testPush() {
+  try {
+    const r = await rpc('teacher_push_test', {p_name: NAME, p_pin: PIN});
+    if (r && r.ok) toast('اتبعث إشعار تجربة — استني ثانية');
+    else if (r && r.error === 'no_devices') toast('فعّلي الإشعارات الأول', 'err');
+    else toast('مش قادر أبعت', 'err');
+  } catch (e) { toast('حصل خطأ', 'err'); }
+}
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('message', e => {
+    if (e.data && e.data.type === 'qc-push') { loadReminders(); }
+  });
+}
