@@ -22,6 +22,8 @@
 <div class="sub">الصفحة دي بتفحص كل حاجة بنفسها. سيبها ١٠ ثواني وبعدين خد سكرين شوت.</div>
 <div id="sum" class="wait">جاري الفحص…</div>
 <table id="t"></table>
+<div class="sub" style="margin-top:14px">تحت ده الداشبورد نفسه محمّل جوه الصفحة (بيبان صغير).</div>
+<iframe id="fr" src="/" style="width:100%;height:230px;border:1px solid #334155;border-radius:8px;background:#fff"></iframe>
 
 <script>
 (function () {
@@ -90,13 +92,13 @@
   var url = (window.QC && window.QC.url) || 'https://tmwslgntlbrakhufghum.supabase.co';
   var key = (window.QC && window.QC.key) || '';
   track(timed(url + '/rest/v1/', { headers: key ? { apikey: key } : {} }).then(function (r) {
-    return { ok: r.status < 500, text: 'HTTP ' + r.status + ' · ' + r.ms + 'ms' };
+    return { ok: r.status < 500, text: 'وصل · HTTP ' + r.status + ' · ' + r.ms + 'ms' };
   }), 'سوبابيز');
 
   /* service worker + كاش */
   track((('serviceWorker' in navigator) ? navigator.serviceWorker.getRegistrations() : Promise.resolve([])).then(function (rs) {
     var s = rs.map(function (r) { return (r.active ? 'active' : 'no-active') + ':' + (r.active ? r.active.scriptURL : r.scope); });
-    return { ok: rs.length === 0, text: rs.length + ' تسجيل ' + (s.length ? '— ' + s.join(' , ') : '') };
+    return { ok: true, text: rs.length + ' تسجيل ' + (s.length ? '— ' + s.join(' , ') : ' (مفيش)') };
   }), 'service worker');
 
   track((window.caches ? caches.keys() : Promise.resolve([])).then(function (ks) {
@@ -110,6 +112,18 @@
     if (!bad.length) { sum.className = 'ok'; sum.textContent = 'كل حاجة وصلت. لو الداشبورد مش بيفتح يبقى المشكلة في حاجة تانية هنشوفها من السكرين شوت ده.'; }
     else { sum.className = 'bad'; sum.textContent = 'اللي مش واصل: ' + bad.map(function (b) { return b.key; }).join(' · '); }
   }
+  setTimeout(function () {
+    try {
+      var d = document.getElementById('fr').contentDocument;
+      if (!d || !d.getElementById('app')) { row('الداشبورد جوه الصفحة', 'مافتحش خالص', 'bad'); return; }
+      var sp = d.getElementById('splash'), app = d.getElementById('app'), v = d.getElementById('view');
+      var cs = sp ? d.defaultView.getComputedStyle(sp) : null;
+      row('اللوجو جوه الداشبورد', cs ? (cs.display + ' / ' + cs.visibility + ' / شفافية ' + cs.opacity) : 'مفيش لوجو', cs && cs.display === 'none' ? 'ok' : 'bad');
+      row('الداشبورد ظاهر؟', (app ? d.defaultView.getComputedStyle(app).display : 'مفيش') + ' · طول المحتوى ' + (v ? String(v.innerHTML).length : 0), app && d.defaultView.getComputedStyle(app).display !== 'none' ? 'ok' : 'bad');
+      row('نص من الداشبورد', (v ? (v.innerText || '').replace(/\s+/g, ' ').slice(0, 90) : ''), '');
+    } catch (e) { row('الداشبورد جوه الصفحة', 'مقدرتش أقرأه: ' + e, 'bad'); }
+  }, 9000);
+
   setTimeout(function () {
     if (pending > 0) {
       var sum = document.getElementById('sum');
