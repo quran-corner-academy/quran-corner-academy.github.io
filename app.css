@@ -265,3 +265,12 @@ main{padding:14px 14px 8px; max-width:720px; margin:0 auto}
   #printBox th{background:#eee; font-size:11px}
   #printBox td,#printBox th{border:1px solid #999; padding:4px 6px; text-align:right}
 }
+
+/* ===== English mode (LTR) ===== */
+html[dir="ltr"] body, html[dir="ltr"] #app, html[dir="ltr"] #view { direction: ltr; }
+html[dir="ltr"] body { font-family: Cairo, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+html[dir="ltr"] .app-header .row, html[dir="ltr"] .brand { flex-direction: row; }
+html[dir="ltr"] #printBox td, html[dir="ltr"] #printBox th { text-align: left; }
+html[dir="ltr"] .pin-input { letter-spacing: .4em; }
+html[dir="ltr"] .lang-btn { font-size: 12px; font-weight: 700; padding: 0 10px; min-width: 62px; }
+.lang-btn { font-size: 12px; font-weight: 700; }
