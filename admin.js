@@ -207,7 +207,7 @@ function studentCard(s) {
     </div>
     <div class="progress ${reached ? 'done' : ''}"><i style="width:${pct}%"></i></div>
     <div class="rowline">
-      <span>${nf(done)} / ${nf(target)} ساعة · ${s.completed_sessions} حلقة</span>
+      <span>${iso(nf(done) + ' / ' + nf(target))} ساعة · ${iso(s.completed_sessions)} حلقة</span>
       <span class="tag-row">
         <button class="btn sm ghost" data-edit="${s.id}">تعديل</button>
         <button class="btn sm grey" data-del="${s.id}">حذف</button>
