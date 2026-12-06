@@ -364,7 +364,7 @@ if (NAME && PIN) {
     var d = document.createElement('div');
     d.id = 'inAppHint';
     d.style.cssText = 'margin:10px 12px;padding:10px 12px;border-radius:10px;background:#fff7e6;border:1px solid #f0c36d;color:#6b4b00;font-size:13px;line-height:1.7;font-family:inherit;direction:rtl;text-align:right';
-    d.innerHTML = 'لو الصفحة دي مفتوحة جوّه واتساب، الحفظ بيروح كل مرة. افتح الرابط في <b>كروم</b> من ⋮ ← «فتح في المتصفح»، وبعدها «إضافة إلى الشاشة الرئيسية» — هتدخل من غير باسورد تاني.'
+    d.innerHTML = 'لو الصفحة دي مفتوحة جوّه واتساب، الحفظ بيروح كل مرة. افتح الرابط في <b>كروم</b> من ⋮ ← «فتح في المتصفح»، وبعدها «إضافة إلى الشاشة الرئيسية»، وهتدخل من غير باسورد تاني.'
       + '<div style="margin-top:8px"><button id="copyLinkBtn" style="padding:6px 12px;border-radius:8px;border:1px solid #f0c36d;background:#fff;color:#6b4b00;font:inherit;font-size:13px">انسخ الرابط</button></div>';
     document.body.prepend(d);
     var b = document.getElementById('copyLinkBtn');
