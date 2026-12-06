@@ -475,9 +475,10 @@ function studentModal(id) {
 async function delStudent(id) {
   const s = S.students.find(x => x.id === id);
   openModal(`<h3>حذف طالبة<button class="close" onclick="closeModal()">×</button></h3>
-    <p>متأكد إنك عايز تحذف <b>${esc(s.name)}</b>؟ كل حلقاتها هتتحذف معاها.</p>
+    <p>هتحذف <b>${esc(s.name)}</b> — ومعاها ${iso(s.month_sessions || 0)} حلقة متسجلة ليها، وكل دوراتها ومواعيدها.</p>
+    <p class="note">الحذف نهائي ومفيش رجوع. لو عايزة توقف بس، غيّر حالتها لـ«متوقف» بدل الحذف.</p>
     <div class="inline" style="margin-top:14px"><button class="btn grey" onclick="closeModal()">إلغاء</button>
-    <button class="btn red" id="yesDel">حذف</button></div>`);
+    <button class="btn red" id="yesDel">احذف الطالبة</button></div>`);
   $('#yesDel').onclick = async () => {
     await rpc('admin_delete_student', {p_pin: PIN, p_student: id});
     closeModal(); toast('تم الحذف'); refresh();
@@ -538,9 +539,18 @@ function teacherPinModal(id) {
   };
 }
 
-async function delSession(id) {
-  await rpc('admin_session_delete', {p_pin: PIN, p_session: id});
-  toast('تم حذف الحلقة'); refresh();
+function delSession(id) {
+  const x = S.sessions.find(s => s.id === id) || {};
+  const when = x.session_date ? new Date(x.session_date).toLocaleDateString('ar-EG', {day: '2-digit', month: '2-digit'}) : '—';
+  openModal(`<h3>حذف حلقة<button class="close" onclick="closeModal()">×</button></h3>
+    <p>هتحذف حلقة <b>${esc(x.student_name || '—')}</b> — ${iso(x.minutes || '—')} دقيقة — ${iso(when)}؟</p>
+    <p class="note">هتتشال من السجل ومن حساب الشهر ومن مستحقات المعلمة. مفيش رجوع بعد التأكيد.</p>
+    <div class="inline" style="margin-top:14px"><button class="btn grey" onclick="closeModal()">إلغاء</button>
+    <button class="btn red" id="yesDelSess">احذف الحلقة</button></div>`);
+  $('#yesDelSess').onclick = async () => {
+    await rpc('admin_session_delete', {p_pin: PIN, p_session: id});
+    closeModal(); toast('تم حذف الحلقة'); refresh();
+  };
 }
 
 function editSession(id) {
@@ -614,10 +624,12 @@ function slotModal() {
 }
 
 function delSlot(id) {
+  const sl = (S.slots || []).find(x => x.id === id) || {};
   openModal(`<h3>حذف ميعاد<button class="close" onclick="closeModal()">×</button></h3>
-    <p>متأكد إنك عايز تحذف الميعاد ده؟</p>
+    <p>هتحذف ميعاد <b>${esc(sl.student_name || '—')}</b> — ${dayName(sl.weekday)} ${iso(sl.time || '')}؟</p>
+    <p class="note">الميعاد بيتشال من جدول الأسبوع ومن بطاقة الطالبة.</p>
     <div class="inline" style="margin-top:14px"><button class="btn grey" onclick="closeModal()">إلغاء</button>
-    <button class="btn red" id="yesDsl">حذف</button></div>`);
+    <button class="btn red" id="yesDsl">احذف الميعاد</button></div>`);
   $('#yesDsl').onclick = async () => {
     try {
       await rpc('admin_delete_slot', {p_pin: PIN, p_slot: id});
@@ -644,9 +656,10 @@ function cycleCard(c) {
 
 function newMonth() {
   openModal(`<h3>بدء شهر جديد<button class="close" onclick="closeModal()">×</button></h3>
-    <p>هيتحفظ ملخص شهر <b>${esc(S.settings.month_label)}</b> في الأرشيف، وبعدها كل الطالبات بيرجعوا «لم يدفع» والعدادات تبدأ من جديد.</p>
+    <p>هتقفل شهر <b>${esc(S.settings.month_label)}</b>: هيتحفظ ملخصه (المُحصّل، الساعات، الرواتب، الأرباح) في الأرشيف، وكل الطالبات يرجعوا «لم يدفع»، والعدادات تبدأ من جديد.</p>
+    <p class="note">السجل والحلقات مش هيتحذفوا — بيتحفظوا في أرشيف الشهر.</p>
     <div class="inline" style="margin-top:14px"><button class="btn grey" onclick="closeModal()">إلغاء</button>
-    <button class="btn red" id="yesNm">ابدأ الشهر</button></div>`);
+    <button class="btn red" id="yesNm">أيوة، ابدأ الشهر الجديد</button></div>`);
   $('#yesNm').onclick = async () => {
     const r = await rpc('admin_new_month', {p_pin: PIN});
     closeModal();
