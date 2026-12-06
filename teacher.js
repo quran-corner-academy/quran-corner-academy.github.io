@@ -3,7 +3,6 @@ const sb = supabase.createClient(QC.url, QC.key);
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-const NAMES = ['حسناء', 'أمل', 'أسماء', 'نهلة', 'نبيلة'];
 let NAME = sessionStorage.getItem('qc_t_name') || '';
 let PIN = sessionStorage.getItem('qc_t_pin') || '';
 let S = null;
@@ -35,26 +34,20 @@ function closeModal() {
 }
 window.closeModal = closeModal;
 
-/* picker */
-$('#pick').innerHTML = NAMES.map(n => `<button data-n="${n}">${n}</button>`).join('');
-document.querySelectorAll('#pick button').forEach(b => b.onclick = () => {
-  document.querySelectorAll('#pick button').forEach(x => x.classList.remove('sel'));
-  b.classList.add('sel'); NAME = b.dataset.n;
-});
-if (NAME) {
-  const b = document.querySelector(`#pick button[data-n="${NAME}"]`);
-  if (b) b.classList.add('sel');
-}
+/* login fields */
+if (NAME) $('#nameInput').value = NAME;
 
 async function login() {
-  if (!NAME) { showErr('اختاري اسمك الأول'); return; }
+  const typed = $('#nameInput').value.trim().replace(/\s+/g, ' ');
+  if (!typed) { showErr('اكتبي اسمك الأول'); return; }
   const pin = $('#pin').value.trim();
   if (!pin) { showErr('اكتبي الرقم السري'); return; }
   $('#lockErr').classList.add('hidden');
   try {
-    const r = await rpc('teacher_state', {p_name: NAME, p_pin: pin});
+    const r = await rpc('teacher_state', {p_name: typed, p_pin: pin});
     if (r && r.ok) {
       PIN = pin;
+      NAME = (r.teacher && r.teacher.name) || typed;
       sessionStorage.setItem('qc_t_name', NAME);
       sessionStorage.setItem('qc_t_pin', pin);
       S = r; start();
