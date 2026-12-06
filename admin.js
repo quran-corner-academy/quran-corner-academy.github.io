@@ -167,7 +167,7 @@ function viewHome() {
     <div class="stat green"><span class="label">🏦 صافي ربح المالك</span><span class="value">${egp(t.net_profit)}</span><span class="hint">الربح الإجمالي ${egp(t.gross_profit)}</span></div>
     <div class="stat"><span class="label">👩‍🎓 الطالبات</span><span class="value">${active.length}</span><span class="hint">${S.students.filter(s => s.status !== 'مستمر').length} متوقفة</span></div>
   </div>
-  <div class="section-title">🗓️ مواعيد النهاردة — ${dayName(new Date().getDay())}</div>
+  <div class="section-title">🗓️ مواعيد النهاردة — ${dayName(cairoWeekday())}</div>
   ${todaySlots()}
   <div class="section-title">أحدث الحلقات</div>
   ${S.sessions.slice(0, 5).map(sessRow).join('') || '<div class="empty">لسه مفيش حلقات متسجلة الشهر ده</div>'}
@@ -175,7 +175,7 @@ function viewHome() {
 }
 
 function todaySlots() {
-  const wd = new Date().getDay();
+  const wd = cairoWeekday();
   const items = (S.slots || []).filter(s => Number(s.weekday) === wd).sort((a, b) => String(a.time).localeCompare(String(b.time)));
   if (!items.length) return '<div class="empty">مفيش مواعيد النهاردة</div>';
   return items.map(sl => `<div class="card" style="padding:10px 13px;margin-bottom:8px">
@@ -647,7 +647,7 @@ function addSessionModal() {
     <div class="field"><label>المدة</label><select id="asMin">
       <option value="30">30 دقيقة (0.5 ساعة)</option><option value="45">45 دقيقة (0.75 ساعة)</option>
       <option value="60">60 دقيقة (1 ساعة)</option></select></div>
-    <div class="field"><label>التاريخ</label><input id="asDate" type="date" value="${new Date().toISOString().slice(0, 10)}"></div>
+    <div class="field"><label>التاريخ</label><input id="asDate" type="date" value="${cairoDate()}"></div>
     <button class="btn block" id="asSave">تسجيل</button>`);
   $('#asSave').onclick = async () => {
     await rpc('admin_session_add', {p_pin: PIN, p_student: $('#asStu').value, p_minutes: Number($('#asMin').value), p_date: $('#asDate').value});
