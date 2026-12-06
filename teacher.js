@@ -14,6 +14,8 @@ let channel = null;
 const nf = n => new Intl.NumberFormat('en-US', {maximumFractionDigits: 2}).format(Number(n) || 0);
 const iso = s => '\u2066' + s + '\u2069';
 const egp = n => iso(nf(Math.round(Number(n) || 0))) + ' ج.م';
+const DAY = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+const dayName = w => DAY[Number(w)] || '—';
 
 function toast(msg, kind = '') {
   const d = document.createElement('div');
@@ -109,6 +111,9 @@ function render() {
   `;
   document.querySelectorAll('[data-log]').forEach(b => b.onclick = () => logModal(b.dataset.log));
   document.querySelectorAll('[data-undo]').forEach(b => b.onclick = () => undo(b.dataset.undo));
+  document.querySelectorAll('[data-addslot]').forEach(b => b.onclick = () => slotModal(b.dataset.addslot));
+  document.querySelectorAll('[data-editslot]').forEach(b => b.onclick = () => slotModal(b.dataset.stu, b.dataset.editslot));
+  document.querySelectorAll('[data-delslot]').forEach(b => b.onclick = () => delSlotModal(b.dataset.delslot, b.dataset.stu));
 }
 
 function card(s) {
@@ -126,6 +131,18 @@ function card(s) {
         <div style="font-size:.7rem;color:var(--muted)">من ${nf(target)}</div></div>
     </div>
     <div class="progress ${reached ? 'done' : ''}"><i style="width:${pct}%"></i></div>
+    <div class="slots">
+      <div class="slots-head"><span>🗓️ المواعيد الأسبوعية</span>
+        <button class="btn sm ghost" data-addslot="${s.id}">＋ ميعاد</button></div>
+      ${(s.slots && s.slots.length)
+        ? s.slots.map(sl => `<div class="slot-row">
+            <span class="slot-when">${dayName(sl.weekday)} · <b>${iso(sl.time)}</b></span>
+            <span class="slot-acts">
+              <button class="mini" data-editslot="${sl.id}" data-stu="${s.id}" title="تعديل">✏️</button>
+              <button class="mini" data-delslot="${sl.id}" data-stu="${s.id}" title="حذف">🗑️</button>
+            </span></div>`).join('')
+        : '<div class="slot-empty">مفيش مواعيد محددة لسه — اضغطي «＋ ميعاد»</div>'}
+    </div>
     <button class="log-btn" data-log="${s.id}">تسجيل إتمام حلقة ✅</button>
   </div>`;
 }
@@ -173,6 +190,59 @@ async function undo(id) {
     const r = await rpc('teacher_delete_session', {p_name: NAME, p_pin: PIN, p_session: id});
     if (r && r.ok) { S = r; render(); toast('تم التراجع عن الحلقة'); }
   } catch (e) { toast('مش قادر', 'err'); }
+}
+
+/* ---------- المواعيد ---------- */
+function slotModal(studentId, slotId) {
+  const s = S.students.find(x => x.id === studentId);
+  if (!s) return;
+  const sl = slotId ? (s.slots || []).find(x => x.id === slotId) : null;
+  let wd = sl ? Number(sl.weekday) : 1;
+  modalOpen = true;
+  $('#modalRoot').innerHTML = `<div class="modal-bg" id="mbg"><div class="modal">
+    <h3>${sl ? 'تعديل ميعاد' : 'إضافة ميعاد'} — ${esc(s.name)}<button class="close" onclick="closeModal()">×</button></h3>
+    <p class="note" style="margin-bottom:8px">اليوم:</p>
+    <div class="wd-pick" id="wdPick">${DAY.map((d, i) => `<button data-wd="${i}" class="${i === wd ? 'sel' : ''}">${d}</button>`).join('')}</div>
+    <div class="field" style="margin-top:14px"><label>الساعة</label><input id="slTime" type="time" value="${sl ? sl.time : '16:00'}"></div>
+    <button class="btn block lg" id="slSave" style="margin-top:14px">${sl ? 'حفظ التعديل' : 'إضافة الميعاد'}</button>
+    <p class="note" style="text-align:center;margin-top:12px">الميعاد بيتكرر كل أسبوع وبيظهر للإدارة على طول.</p>
+  </div></div>`;
+  $('#mbg').addEventListener('click', e => { if (e.target.id === 'mbg') closeModal(); });
+  document.querySelectorAll('#wdPick button').forEach(b => b.onclick = () => {
+    document.querySelectorAll('#wdPick button').forEach(x => x.classList.remove('sel'));
+    b.classList.add('sel'); wd = Number(b.dataset.wd);
+  });
+  $('#slSave').onclick = async () => {
+    const t = $('#slTime').value;
+    if (!t) return toast('اختاري الساعة', 'err');
+    const btn = $('#slSave'); btn.disabled = true;
+    try {
+      const r = sl
+        ? await rpc('teacher_update_slot', {p_name: NAME, p_pin: PIN, p_slot: sl.id, p_weekday: wd, p_time: t})
+        : await rpc('teacher_add_slot', {p_name: NAME, p_pin: PIN, p_student: studentId, p_weekday: wd, p_time: t});
+      if (r && r.ok) { S = r; closeModal(); render(); toast(sl ? 'تم تعديل الميعاد ✅' : 'تمت إضافة الميعاد ✅', 'gold'); }
+      else toast('مش قادر أحفظ — جرّبي تاني', 'err');
+    } catch (e) { btn.disabled = false; toast('حصل خطأ — جرّبي تاني', 'err'); }
+  };
+}
+
+function delSlotModal(slotId, studentId) {
+  const s = S.students.find(x => x.id === studentId);
+  const sl = s ? (s.slots || []).find(x => x.id === slotId) : null;
+  modalOpen = true;
+  $('#modalRoot').innerHTML = `<div class="modal-bg" id="mbg"><div class="modal">
+    <h3>حذف ميعاد<button class="close" onclick="closeModal()">×</button></h3>
+    <p>تحذفي ميعاد <b>${sl ? dayName(sl.weekday) + ' ' + iso(sl.time) : ''}</b>${s ? ' بتاع ' + esc(s.name) : ''}؟</p>
+    <div class="inline" style="margin-top:14px"><button class="btn grey" onclick="closeModal()">إلغاء</button>
+    <button class="btn red" id="yesDsl">حذف</button></div></div></div>`;
+  $('#mbg').addEventListener('click', e => { if (e.target.id === 'mbg') closeModal(); });
+  $('#yesDsl').onclick = async () => {
+    try {
+      const r = await rpc('teacher_delete_slot', {p_name: NAME, p_pin: PIN, p_slot: slotId});
+      if (r && r.ok) { S = r; closeModal(); render(); toast('تم حذف الميعاد'); }
+      else toast('مش قادر أحذف', 'err');
+    } catch (e) { toast('حصل خطأ', 'err'); }
+  };
 }
 
 $('#loginBtn').onclick = login;
