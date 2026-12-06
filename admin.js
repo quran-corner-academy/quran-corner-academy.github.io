@@ -276,8 +276,9 @@ function pushCardInner() {
 
 async function testPush() {
   try {
-    await rpc('admin_push_test', {p_pin: PIN});
-    toast('اتبعت إشعار تجربة — استنى ثانية');
+    const r = await rpc('admin_push_test', {p_pin: PIN});
+    if (r && r.ok) toast('اتبعت إشعار تجربة — استنى ثانية');
+    else toast('مفيش جهاز مفعّل عليه الإشعارات لسه — فعّلها الأول', 'err');
   } catch (e) {
     toast('مش قادر أبعت الإشعار', 'err');
   }
